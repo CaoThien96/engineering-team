@@ -18,10 +18,16 @@ t "retired list has six ids" test "$(grep -c . "$kit/roles/RETIRED")" -eq 6
 t "no retired role file remains in roles/" sh -c "! ls '$kit'/roles | grep -E 'orchestrator|researcher|implementer|simplifier|reviewer|maintain-watcher'"
 
 # generated files
-"$kit/scripts/gen-agents.sh" cursor "$tmp/c" && "$kit/scripts/gen-agents.sh" claude "$tmp/k"
+"$kit/scripts/gen-agents.sh" cursor "$tmp/c" && "$kit/scripts/gen-agents.sh" claude "$tmp/k" && "$kit/scripts/gen-agents.sh" openbot "$tmp/o"
 t "cursor verifier is readonly" has "$tmp/c/eng-verifier.md" '^readonly: true'
 t "cursor builder is writable" has "$tmp/c/eng-builder.md" '^readonly: false'
 t "claude verifier has no write tools" sh -c "grep '^tools:' '$tmp/k/eng-verifier.md' | grep -qv -E 'Edit|Write'"
+t "openbot target generates all six roles" test "$(find "$tmp/o" -name 'eng-*.md' | wc -l)" -eq 6
+t "openbot verifier is readonly" has "$tmp/o/eng-verifier.md" '^readonly: true$'
+t "openbot builder is writable" has "$tmp/o/eng-builder.md" '^readonly: false$'
+t "openbot files carry the model tier hint" bash -c "grep -q '^model_tier: strong$' '$tmp/o/eng-architect.md' && grep -q '^model_tier: fast$' '$tmp/o/eng-ba.md'"
+t "openbot files have no harness model field" sh -c "! grep -q '^model:' '$tmp/o/eng-lead.md'"
+t "gen-agents rejects an unknown target" sh -c "! '$kit/scripts/gen-agents.sh' bogus '$tmp/bogus' 2>/dev/null"
 t "claude architect cannot Edit source" sh -c "grep '^tools:' '$tmp/k/eng-architect.md' | grep -qv Edit"
 t "verifier has two passes" sh -c "grep -q 'Pass 1' '$kit/roles/verifier.md' && grep -q 'Pass 2' '$kit/roles/verifier.md'"
 t "verifier caps nits at five" has "$kit/roles/verifier.md" 'five'
@@ -108,11 +114,11 @@ t "orchestrate step 1 is intake by the BA or skip" bash -c "grep -q 'Intake and 
 t "orchestrate names the skip path" has "$kit/skills/eng-orchestrate/SKILL.md" 'INTAKE skipped'
 t "autopilot never skips the BA to unblock" has "$kit/skills/eng-autopilot/SKILL.md" 'never use the skip path'
 t "retired list does not contain ba" sh -c "! grep -qx ba '$kit/roles/RETIRED'"
-for f in README.md AGENTS.md docs/ARCHITECTURE.md docs/GROK-BOT-AGENTS.md templates/AGENTS.project.md; do
+for f in README.md AGENTS.md docs/ARCHITECTURE.md docs/archive/GROK-BOT-AGENTS.md templates/AGENTS.project.md; do
   t "$f lists eng-ba or Eng BA" grep -qE 'eng-ba|Eng BA|BA,' "$kit/$f"
 done
 t "no stale five-role wording outside the changelog" sh -c "! grep -rniE 'five[- ]roles?|5 roles|no sixth role' '$kit' --exclude-dir=.git --exclude=CHANGELOG.md --exclude-dir=tests"
-G="$kit/docs/GROK-BOT-AGENTS.md"
+G="$kit/docs/archive/GROK-BOT-AGENTS.md"
 t "agent prompts: six agent headings" test "$(grep -c '^## Eng ' "$G")" -eq 6
 t "agent prompts: BA heading has an id" has "$G" '^## Eng BA ([0-9a-f][0-9a-f-]*)$'
 t "agent prompts: six prompt blocks" test "$(grep -c '^You are Eng ' "$G")" -eq 6

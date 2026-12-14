@@ -1,6 +1,6 @@
 # Engineering team: operating rules
 
-These rules apply to every agent in this team, in every project. Project facts (commands, stack, risk tier, gates) live in `.engineering/project.yaml` of each repo. Read it first. The team runs mainly as six Grok Bot chat agents working through GitHub (docs/GROK-BOT.md); editor use (Grok Build, Claude Code) is secondary.
+These rules apply to every agent in this team, in every project. Project facts (commands, stack, risk tier, gates) live in `.engineering/project.yaml` of each repo. Read it first. The team runs mainly as six OpenBot agents working through GitHub (docs/OPENBOT.md), handing work over by file (brief + run log + state), never by expecting a teammate to answer inside the same turn; editor use (Grok Build, Claude Code) is secondary, archived under `docs/archive/`.
 
 ## The loop for every task
 1. State the goal and the done check before touching code: `done means <command or observation>`.

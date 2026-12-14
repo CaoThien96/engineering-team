@@ -21,7 +21,7 @@ Order of investment, from Lauren Tan's "All Code Is Slop" talk: code and archite
 | One-command checks | `.engineering/check.sh` | Exit code, same in CI |
 | Guard (shell, file writes, subagents) | `.engineering/hooks/guard-shell.sh` -> `guard.py` via `.cursor/hooks.json` (beforeShellExecution, preToolUse Write/Delete, subagentStart) and `.claude/settings.json` (PreToolUse Bash, Edit/Write) | Hook, deterministic, fails closed; see docs/GUARD.md |
 | Human approvals (H1, H2) | Method A: the exact file merged on GitHub main (`origin/main`) through an intent-only or spec-only PR; C: `eng-approve` in a terminal (hash in the git common dir); B: chat, opt-in, low risk (`.engineering/approvals.log`) | Guard closes the code gate until approved; GitHub needs the owner's merge (docs/GITHUB.md) |
-| GitHub layer | Protected main: PR, owner's review (CODEOWNERS), required `eng-checks`, no force-push; agents on their own identity (`eng-github`) | GitHub, for every surface including Grok Bot agents |
+| GitHub layer | Protected main: PR, owner's review (CODEOWNERS), required `eng-checks`, no force-push; agents on their own identity (`eng-github`) | GitHub, for every surface including OpenBot agents |
 | Merge autonomy level | `.engineering/autonomy.yaml` as committed on main (local and `origin/main`; the lower level wins) | Guard reads it to allow or deny `gh pr merge`; see docs/AUTONOMY.md |
 | Run log and briefs | `.engineering/work/<slug>/run.log`, `briefs/NN-NODE.md` via `runlog.sh` | Append-only by script; guard blocks direct writes |
 | Write scope per role | `scope.sh <role>`, `check.sh` with `ENG_ROLE` | Best effort, after the fact |
@@ -31,7 +31,7 @@ Order of investment, from Lauren Tan's "All Code Is Slop" talk: code and archite
 | Runtime verification | `.cursor/skills/verify-<app>/` + feature map | Evidence report `verify-report.md`; `runlog.sh` refuses a VERIFY PASS without it |
 | Work state | `.engineering/work/<task>/` artifacts in git | Git history |
 
-Rule: a policy that must always hold needs a hook or a check behind it. A skill makes violations rare; only a check makes them impossible. Hooks hold only where they run: Grok Build sessions, Grok Build cloud agents and Claude Code in the repo. Grok Bot agents on their own machine and a human terminal do not run them, which is why, since v0.5, the rules that must hold everywhere sit on GitHub (docs/GITHUB.md) and the guard is the early, inner layer. Prose stays short: `/eng-prune-prose` converts enforceable rules into checks and deletes the text.
+Rule: a policy that must always hold needs a hook or a check behind it. A skill makes violations rare; only a check makes them impossible. Hooks hold only where they run: Grok Build sessions, Grok Build cloud agents and Claude Code in the repo. OpenBot agents on their own machine and a human terminal do not run them, which is why, since v0.5, the rules that must hold everywhere sit on GitHub (docs/GITHUB.md) and the guard is the early, inner layer. Prose stays short: `/eng-prune-prose` converts enforceable rules into checks and deletes the text.
 
 ## 2. Loop: retry, re-plan, escalate or stop
 
@@ -55,7 +55,7 @@ Why 2 rounds then one re-plan: Codacy reported that past about two self-correcti
 ## 3. Graph: who hands what to whom
 
 ```
- trigger (you in Grok Bot chat, ticket, @Build, Grok Bot routine, watch failure)
+ trigger (you in OpenBot chat, ticket, @Build, OpenBot routine, watch failure)
    -> eng-ba: INTAKE, clarify with the human, intent.md
       (small and clear request: eng-lead skips the BA, logs INTAKE skipped and writes the minimal intent.md)
    -> eng-lead: intent-only PR ---------------------------------[H1: the human merges it on GitHub (A); or eng-approve (C); chat if enabled (B)]

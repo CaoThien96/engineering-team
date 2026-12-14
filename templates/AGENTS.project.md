@@ -6,7 +6,7 @@ This repo uses the engineering-team kit. Read `.engineering/project.yaml` for st
 - Restate the goal in your own words (`restate.md`) and get it confirmed before design or code. Task branches are `eng/<slug>`.
 - Fix rounds: `.engineering/round.sh <task>` (max __MAX_ROUNDS__, then REPLAN, then ESCALATE). Obey its exit code.
 - Branch work and PRs only. Never deploy, publish, force-push, push to main, approve a PR or merge (`.engineering/autonomy.yaml` on main; L0: the owner merges on GitHub). Never edit `.github/workflows/`, `CODEOWNERS` or `.engineering/` config.
-- Where hooks do not run (a Grok Bot agent on its own machine), check each push, gh, deploy-like or deleting command with `python3 .engineering/hooks/guard.py check-command "$PWD" "<cmd>"` first.
+- Where hooks do not run (an OpenBot agent on its own machine), check each push, gh, deploy-like or deleting command with `python3 .engineering/hooks/guard.py check-command "$PWD" "<cmd>"` first.
 - Never edit or delete a test to make it pass during a fix.
 - Task artifacts and the run log go in `.engineering/work/<task>/`. Briefs: `.engineering/runlog.sh brief`. Resume: `.engineering/runlog.sh resume <task>`. Review policy is `REVIEW.md`.
 - Save tokens: read the `eng-orchestrate` index, then only the current stage file; pick up a task from `.engineering/state/<task>.yaml` and the brief, never the chat; after each stage run `.engineering/budget.sh <task> spend <NODE> <tokens> --by <role>` (exit 6: stop and report).
