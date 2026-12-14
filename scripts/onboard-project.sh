@@ -9,12 +9,14 @@
 #   --no-git-hook  do not install the .git/hooks/pre-commit secret scan
 #   --no-ci        do not install .github/workflows/eng-checks.yml (installed by default; kept if present)
 #   --print        only detect and print the project.yaml it would write
+#   --prune-registry  drop registry entries under /tmp/ and duplicate paths, then exit
+#                     (with a repo path too: prune first, then onboard that repo)
 # shellcheck disable=SC2016  # backticks and $(...) in single quotes are literal on purpose
 set -eu
 src=$0
 while [ -L "$src" ]; do l=$(readlink "$src"); case $l in /*) src=$l ;; *) src=$(dirname "$src")/$l ;; esac; done
 kit=$(cd "$(dirname "$src")/.." && pwd)
-repo="" name="" risk="" owner="" force=0 githook=1 ci=1 print=0
+repo="" name="" risk="" owner="" force=0 githook=1 ci=1 print=0 prune=0
 while [ $# -gt 0 ]; do
   case $1 in
     --name) name=$2; shift 2 ;;
@@ -24,11 +26,35 @@ while [ $# -gt 0 ]; do
     --force) force=1; shift ;;
     --no-git-hook) githook=0; shift ;;
     --print) print=1; shift ;;
+    --prune-registry) prune=1; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 64 ;;
     *) repo=$1; shift ;;
   esac
 done
+
+# ---- prune registry (drop /tmp entries left by tests and duplicate paths) ----
+if [ $prune -eq 1 ]; then
+  R=${ENG_REGISTRY:-$kit/projects.yaml}
+  if [ -f "$R" ]; then
+    ptmp=$(mktemp)
+    if awk '
+      function flush(   p,i,nl,ls) {
+        p=""; nl=split(buf, ls, "\n")
+        for (i=1; i<=nl; i++) if (ls[i] ~ /^    path: /) p=substr(ls[i], 11)
+        if (p ~ /^\/tmp\//) { dropped++; return }
+        if (p in seen) { dropped++; return }
+        seen[p]=1; printf "%s", buf
+      }
+      /^  - name: / { if (n) flush(); buf=$0 "\n"; n=1; next }
+      n { buf=buf $0 "\n"; next }
+      { print }
+      END { if (n) flush(); if (dropped) printf "pruned %d registry entries from %s\n", dropped, FILENAME > "/dev/stderr" }' "$R" > "$ptmp"
+    then mv "$ptmp" "$R"; else rm -f "$ptmp"; echo "prune failed: $R" >&2; exit 1; fi
+  fi
+  [ -n "$repo" ] || exit 0
+fi
+
 [ -n "$repo" ] || { echo "usage: onboard-project.sh <repo-path> [options]" >&2; exit 64; }
 repo=$(cd "$repo" && pwd)
 case $risk in ""|low|medium|high) ;; *) echo "--risk must be low, medium or high" >&2; exit 64 ;; esac

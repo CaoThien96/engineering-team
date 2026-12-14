@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
 done
 root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not a git repository"
 cd "$root"
-[ -n "$by" ] && [ -n "$mid" ] || die "--by and --message-id are required (who approved, which chat message)"
+if [ -z "$by" ] || [ -z "$mid" ]; then die "--by and --message-id are required (who approved, which chat message)"; fi
 allowed=$(python3 .engineering/hooks/guard.py chat-allowed . 2>&1) || die "${allowed#OFF  }"
 phase=$(sed -n 's/^phase: *\([a-z]*\).*/\1/p' .engineering/project.yaml 2>/dev/null | head -1)
 if [ "$phase" = greenfield ]; then key=project; file=docs/$cmd.md

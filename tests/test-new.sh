@@ -86,6 +86,14 @@ t "no-commit: no commits" test "$(git -C "$tmp/proj-nocommit" rev-list --all --c
 t "registry written to ENG_REGISTRY" has "$ENG_REGISTRY" 'name: proj-none'
 t "kit registry untouched" sh -c "! grep -q 'proj-none' '$here/../projects.yaml'"
 
+# --prune-registry drops /tmp entries and duplicate paths, keeps the rest
+# (test repos live under /tmp, so their own entries drop too; assert on /srv paths)
+printf '  - name: keepme\n    path: /srv/keepme\n    stacks: unknown\n    risk_tier: medium\n    onboarded: 2026-12-14\n  - name: dup-a\n    path: /srv/proj-none\n    stacks: unknown\n    risk_tier: medium\n    onboarded: 2026-12-14\n  - name: dup-b\n    path: /srv/proj-none\n    stacks: unknown\n    risk_tier: medium\n    onboarded: 2026-12-14\n  - name: tmpjunk\n    path: /tmp/tmp.junk/proj\n    stacks: unknown\n    risk_tier: medium\n    onboarded: 2026-12-14\n' >> "$ENG_REGISTRY"
+"$here/../scripts/onboard-project.sh" --prune-registry >/dev/null 2>&1; ok "prune-registry: exit 0" $?
+t "prune drops /tmp entries" sh -c "! grep -q '/tmp/' '$ENG_REGISTRY'"
+t "prune dedupes duplicate paths" test "$(grep -c 'path: /srv/proj-none' "$ENG_REGISTRY")" = 1
+t "prune keeps non-tmp entries" has "$ENG_REGISTRY" 'name: keepme'
+
 # --owner writes CODEOWNERS through onboarding
 "$newp" proj-owner --dir "$tmp" --owner thien >/dev/null 2>&1; ok "owner: exit 0" $?
 t "owner: CODEOWNERS" grep -qx '\* @thien' "$tmp/proj-owner/.github/CODEOWNERS"

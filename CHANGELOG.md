@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 (14 Dec 2026)
+
+P0 hardening from the 0.7.0 review
+
+- Kit is now a git repo, tagged (v0.7.1 is the first tag; no earlier tag exists).
+- `tests/run-all.sh` preflight: jq, python3 and git are required and missing tools exit 2 before any suite runs (without jq the guard suites got empty payloads and reported meaningless failures). Missing optional tools (shellcheck, node) end with `PASS WITH SKIPS`, never `ALL PASS`.
+- Test isolation: `run-all.sh` defaults `ENG_REGISTRY` and `GIT_CONFIG_GLOBAL` to a temp dir, hashes the kit `projects.yaml` before and after and fails if it changed. `test-quality.sh` and `test-tokens.sh` now set `ENG_REGISTRY` themselves, so standalone runs cannot touch the real registry either.
+- `onboard-project.sh --prune-registry`: drops registry entries under `/tmp/` and duplicate paths. `projects.yaml` is local machine state, now gitignored; the local copy was pruned from 19 entries to the 2 real projects.
+- New tests in `test-new.sh` for the prune. Totals: 800 passed, 1 skipped (node), 0 failed.
+- Not verified: GitHub branch protection for this repo still needs a GitHub remote and `eng-github --apply` from the owner's machine (no `gh` here).
+
 ## 0.7.0 (14 Dec 2026)
 
 Quality loops
