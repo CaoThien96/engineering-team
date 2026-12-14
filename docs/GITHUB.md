@@ -1,6 +1,6 @@
 # GitHub as the enforcement layer, and how approvals work
 
-Since v0.5 the team is driven from Grok Bot chat (docs/GROK-BOT.md). The guard hooks do not run for commands a Grok Bot agent executes on its own machine; they do run inside Grok Build cloud agents and editor sessions, which execute the repo's `.cursor/hooks.json`. So the rules that must hold everywhere live on GitHub, where no agent can talk its way past them. The guard and the prompts stay as the inner layers: they stop honest mistakes early.
+Since v0.5 the team is driven from OpenBot chat (docs/OPENBOT.md). The guard hooks do not run for commands an OpenBot agent executes on its own machine; they do run inside Grok Build cloud agents and editor sessions, which execute the repo's `.cursor/hooks.json`. So the rules that must hold everywhere live on GitHub, where no agent can talk its way past them. The guard and the prompts stay as the inner layers: they stop honest mistakes early.
 
 ## What GitHub enforces
 
@@ -46,7 +46,7 @@ The H1 gate (intent) and H2 gate (spec, when it marks a risk class or the projec
 ### Method C, in your terminal (always on)
 `eng-approve intent <slug>` (or `spec`) reads a confirmation from your terminal and records the file's hash in the clone's git directory. Agents cannot run it (no terminal; the guard denies it). Useful offline or before the repo is on GitHub.
 
-### Method B, in Grok Bot chat (off by default)
+### Method B, in OpenBot chat (off by default)
 For low-risk work you may let a chat message count. It is active only when `.engineering/autonomy.yaml` says `chat_approval: enabled` on every copy of main the clone has (local `main` and `origin/main`), and the project's `risk_tier` (working tree and main, the higher wins) is at most `chat_approval_max_risk_tier` (default `low`). You write exactly `duyệt intent <slug>` (or `approve intent <slug>`); the agent runs `.engineering/chat-approve.sh intent <slug> --by <you> --message-id <id> --quote "<your words>"`, which refuses anything else and appends who, when, the message id, the quote and the file hash to `.engineering/approvals.log` (guard-protected, committed with the task so it shows in the PR). `chat-approve.sh revoke ...` withdraws it.
 
 Method B relies on the agent reporting the chat truthfully: nothing outside the agent proves you wrote that message. That is why it is off by default, limited to low-risk projects, and recorded in the PR you still review before merge. Agents cannot switch it on: `autonomy.yaml` is read from main, protected by the guard, and a PR that touches it needs your review.

@@ -15,7 +15,11 @@ t "kit AGENTS.md at most 60 lines" test "$(wc -l < "$kit/AGENTS.md")" -le 60
 t "project AGENTS block at most 20 lines" test "$(wc -l < "$kit/templates/AGENTS.project.md")" -le 20
 t "eng-catchup skill exists" test -f "$kit/skills/eng-catchup/SKILL.md"
 t "eng-prune-prose skill exists" test -f "$kit/skills/eng-prune-prose/SKILL.md"
-G="$kit/docs/GROK-BOT-AGENTS.md"
+G="$kit/docs/archive/GROK-BOT-AGENTS.md"
+t "OpenBot is the primary adapter doc" test -f "$kit/docs/OPENBOT.md"
+t "old Grok Bot paths are archive stubs" bash -c "grep -q 'Moved: docs/archive/GROK-BOT.md' '$kit/docs/GROK-BOT.md' && grep -q 'Moved: docs/archive/GROK-BOT-AGENTS.md' '$kit/docs/GROK-BOT-AGENTS.md' && grep -q 'Moved: docs/archive/GROK-BUILD.md' '$kit/docs/GROK-BUILD.md'"
+t "AGENTS.md names OpenBot as primary" grep -q 'six OpenBot agents' "$kit/AGENTS.md"
+t "README.md names OpenBot as primary" grep -q 'primary mode is OpenBot' "$kit/README.md"
 blocks=$(python3 - "$G" <<'PY'
 import re, sys
 s = open(sys.argv[1]).read()

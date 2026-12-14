@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# chat-approve.sh: record the owner's approval given in Grok Bot chat (approval method B). OFF by default.
+# chat-approve.sh: record the owner's approval given in OpenBot chat (approval method B). OFF by default.
 # Usage: .engineering/chat-approve.sh intent|spec [<slug>] --by NAME --message-id ID --quote "<owner's words>"
 #        .engineering/chat-approve.sh revoke intent|spec [<slug>] --by NAME --message-id ID
 # It refuses unless .engineering/autonomy.yaml on main (every copy: local and <remote>/main) says

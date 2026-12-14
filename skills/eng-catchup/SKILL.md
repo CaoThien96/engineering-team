@@ -1,6 +1,6 @@
 ---
 name: eng-catchup
-description: Morning catch-up after overnight or unattended runs. Builds a short report from the run logs, git and GitHub (what moved, what merged or was reverted, what waits on the human: intent PRs to merge, PRs to review, escalations, incidents) and samples a few merged changes to check. Use for /eng-catchup, "what happened overnight", or as a scheduled Grok Bot routine.
+description: Morning catch-up after overnight or unattended runs. Builds a short report from the run logs, git and GitHub (what moved, what merged or was reverted, what waits on the human: intent PRs to merge, PRs to review, escalations, incidents) and samples a few merged changes to check. Use for /eng-catchup, "what happened overnight", or as a scheduled OpenBot routine.
 disable-model-invocation: true
 ---
 

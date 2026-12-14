@@ -33,6 +33,6 @@ Tested in `tests/test-autonomy.sh` (43 cases, a stubbed `gh` returning fixtures)
 
 ## What still has to hold outside the kit
 
-- The guard runs only where hooks run (Grok Build sessions and cloud agents, Claude Code). A Grok Bot agent on its own machine or a script in your terminal is not checked. GitHub is the layer that holds everywhere: `eng-github --apply` sets protected main with a required `eng-checks` status and your review (docs/GITHUB.md). If agents use your own GitHub account, GitHub cannot tell their merges from yours; stay at L0 until they have their own identity.
+- The guard runs only where hooks run (Grok Build sessions and cloud agents, Claude Code). A OpenBot agent on its own machine or a script in your terminal is not checked. GitHub is the layer that holds everywhere: `eng-github --apply` sets protected main with a required `eng-checks` status and your review (docs/GITHUB.md). If agents use your own GitHub account, GitHub cannot tell their merges from yours; stay at L0 until they have their own identity.
 - Approvals and incidents live in the local clone's git directory. A fresh clone or a cloud agent VM starts with none: approvals missing means the gate is closed (safe), but incidents recorded elsewhere are not seen there (not safe). Record incidents on the machine where agents merge.
 - Same-OS-user limits: see docs/GUARD.md. A determined agent running as you can forge local files the guard trusts by routes no hook sees. The levels are guardrails for honest mistakes and drift, not a security boundary against a hostile agent.

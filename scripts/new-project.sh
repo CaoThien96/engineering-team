@@ -165,7 +165,7 @@ awk -v s="$stack_line" '/^## Constraints/{print; getline; print s; print "<Deadl
 cat > README.md <<README
 # $name
 
-New project scaffolded $today with the engineering team (GitHub-first, driven from Grok Bot chat).
+New project scaffolded $today with the engineering team (GitHub-first, driven from OpenBot chat).
 
 1. Push this repo to GitHub, then \`eng-github --apply\` (branch protection, CODEOWNERS).
 2. Eng BA writes docs/intent.md with you (half a page) and opens a PR with only that file. Merging it is your approval.
@@ -203,5 +203,5 @@ fi
 echo
 echo "Project:  $repo"
 echo "Check:    $chk"
-echo "Next:     create the GitHub repo, push main, run eng-github --apply yourself, then ask Eng BA in Grok Bot chat"
+echo "Next:     create the GitHub repo, push main, run eng-github --apply yourself, then ask Eng BA in OpenBot chat"
 echo "          to write docs/intent.md with you. It opens a PR with only that file; merging it is your approval."

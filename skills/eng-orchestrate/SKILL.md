@@ -1,6 +1,6 @@
 ---
 name: eng-orchestrate
-description: Run one engineering task through the team graph (intake by the BA or skip, intent approved on GitHub, restatement, spec, H2, plan, build, simplify, verify with runtime evidence, re-plan, PR, merge by autonomy level, watch) with run logs, six-field briefs, loop caps counted by script, and human gates. Works from Grok Bot chat (primary) or an editor. Use for /eng-orchestrate <goal>. done means <check>.
+description: Run one engineering task through the team graph (intake by the BA or skip, intent approved on GitHub, restatement, spec, H2, plan, build, simplify, verify with runtime evidence, re-plan, PR, merge by autonomy level, watch) with run logs, six-field briefs, loop caps counted by script, and human gates. Works from OpenBot chat (primary) or an editor. Use for /eng-orchestrate <goal>. done means <check>.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Read `AGENTS.md` and `.engineering/project.yaml`. No `.engineering/`? Stop and tell the human to run `eng-onboard <repo>` or `eng-new <name>`. `phase: greenfield`? Follow the Greenfield section. Resuming? `.engineering/runlog.sh resume <slug>` prints where the task stopped; trust it over memory.
 
-**Where code runs.** In an editor or a Grok Build cloud agent the repo's hooks run the guard. A Grok Bot agent on its own machine has no hooks: prefer launching a cloud agent on the GitHub repo for code; for a small change done on the machine, check every push, gh, deploy-like or deleting command first with `python3 .engineering/hooks/guard.py check-command "$PWD" "<cmd>"` (advisory). The real gate is GitHub: protected main, required `eng-checks`, the owner's review (`eng-github check`).
+**Where code runs.** In an editor or a Grok Build cloud agent the repo's hooks run the guard. A OpenBot agent on its own machine has no hooks: prefer launching a cloud agent on the GitHub repo for code; for a small change done on the machine, check every push, gh, deploy-like or deleting command first with `python3 .engineering/hooks/guard.py check-command "$PWD" "<cmd>"` (advisory). The real gate is GitHub: protected main, required `eng-checks`, the owner's review (`eng-github check`).
 
 ## 0. Frame and choose the path
 Restate the goal in two lines. Decide how the request gets its intent, and say which path you took:

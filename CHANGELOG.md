@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+OpenBot is now the primary mode; Grok Bot/Cursor docs archived
+
+- `AGENTS.md` and `README.md` rewritten OpenBot-first: the team runs as six OpenBot agents handing work over by file (brief, run log, state); the old "runs mainly as six Grok Bot chat agents" wording is gone from the entry points agents read first.
+- New primary adapter doc `docs/OPENBOT.md`: role-to-agent mapping, handoffs by file on a shared filesystem, setup, day-to-day flow, limits, suggested routines.
+- `docs/GROK-BOT.md`, `docs/GROK-BOT-AGENTS.md` and `docs/GROK-BUILD.md` moved verbatim to `docs/archive/`; short stubs at the old paths point to the archive and to `docs/OPENBOT.md`. Historical entries below and `docs/SOURCES.md` still name them as provenance.
+- `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
+- Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
+
 ## 0.7.1 (14 Dec 2026)
 
 P0 hardening from the 0.7.0 review
