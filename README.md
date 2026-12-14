@@ -14,7 +14,7 @@ A stack-agnostic team of six coding agents you install once and onboard into any
 
 ## Install (once per machine)
 
-Requires `bash` and `git`; `python3` for the full guard; `gh` for GitHub steps; `jq` for some tests. macOS and Linux.
+Requires `bash` and `git`; `python3` for the full guard; `gh` for GitHub steps; `jq` is required to run the self-tests (`tests/run-all.sh` exits 2 without it, since the guard suites build their payloads with it). macOS and Linux.
 
     unzip engineering-team.zip -d ~/tools
     cd ~/tools/engineering-team
