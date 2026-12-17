@@ -5,7 +5,8 @@
 #
 # Usage:
 #   runlog.sh add <slug> <NODE> <STATUS> [--from R] [--to R] [--sha S] [--artifact P] [--note T] [--unit U]
-#        VERIFY ISSUES with --unit U also runs round.sh <slug> --unit U and exits with its code (0 fix, 4 REPLAN, 3 ESCALATE)
+#        VERIFY ISSUES (unit main without --unit) also runs round.sh <slug> --unit U and exits with its code (0 fix, 4 REPLAN, 3 ESCALATE)
+#        ROUND, REPLAN and ESCALATE lines are written by round.sh only; a hand-written one is refused (exit 64)
 #   runlog.sh brief <slug> --node N --from R --to R --input "paths" --done "check" [--note T] [--unit U]
 #        --node BUILD needs --unit; refused while that unit has VERIFY ISSUES without a ROUND/REPLAN done after it, or a BUILD brief without a VERIFY after it
 #        writes .engineering/work/<slug>/briefs/NN-<NODE>.md with the six-field header and logs it
@@ -61,6 +62,13 @@ add() { # slug node status [opts]
     esac
   done
   if [ -n "$unit_given" ]; then unit_ok "$unit"; else unit=main; fi
+  # ROUND / REPLAN / ESCALATE lines are the round counter's record: only round.sh (which exports ENG_ROUND_SH=1) writes them
+  case "$node" in ROUND|REPLAN|ESCALATE)
+    [ "${ENG_ROUND_SH:-}" = 1 ] || die "$node lines are written by round.sh only (VERIFY ISSUES --unit <id> runs it); a hand-written $node line is refused" ;;
+  esac
+  if [ "$node:$status" = VERIFY:ISSUES ] && [ ! -x "$root/.engineering/round.sh" ]; then
+    die "VERIFY ISSUES needs .engineering/round.sh (not found or not executable); nothing was logged"
+  fi
   [ -n "$sha" ] || sha=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || echo none)
   case "$node" in BUILD|VERIFY) [ -n "$from" ] || echo "runlog.sh: note: $node without --from <agent>; per-agent stats count it as unknown" >&2 ;; esac
   if [ "$node:$status" = VERIFY:PASS ]; then  # done means runtime evidence, not a diff
@@ -72,10 +80,9 @@ add() { # slug node status [opts]
     "$status" "$(round_now "$slug" "$unit")" "$(clean "$sha")" "$(clean "$art")" "$(clean "$note")" "$unit" >> "$(logfile "$slug")"
   write_state "$slug"
   echo "logged $slug $node $status"
-  # VERIFY ISSUES for a named unit is one step: the line is written, then round.sh counts it (its ROUND/REPLAN/ESCALATE
-  # lines are written by round.sh, never VERIFY, so there is no recursion). The exit code is round.sh's.
-  if [ "$node:$status" = VERIFY:ISSUES ] && [ -n "$unit_given" ]; then
-    [ -x "$root/.engineering/round.sh" ] || die "VERIFY ISSUES --unit needs .engineering/round.sh (not found or not executable)"
+  # VERIFY ISSUES is one step (unit main when --unit is absent): the line is written, then round.sh counts it (its
+  # ROUND/REPLAN/ESCALATE lines are written by round.sh, never VERIFY, so there is no recursion). The exit code is round.sh's.
+  if [ "$node:$status" = VERIFY:ISSUES ]; then
     "$root/.engineering/round.sh" "$slug" --unit "$unit"; return $?
   fi
 }
@@ -162,7 +169,7 @@ resume() {
   echo "Task $slug  run $(run_id "$slug")  project $(project)"
   echo "Last entries:"
   grep -v '^#' "$l" | tail -n +2 | tail -8 | awk -F'\t' '{printf "  %s  %-8s %-9s %s->%s  sha %s  %s %s%s\n", $1, $2, $5, $3, $4, $7, $8, $9, ($10 != "" && $10 != "main" ? "  [unit " $10 "]" : "")}'
-  last=$(grep -v '^#' "$l" | tail -n +2 | grep -v $'\tBRIEF\t' | tail -1)
+  last=$(grep -v '^#' "$l" | tail -n +2 | grep -v $'\tBRIEF\t' | grep -v $'\tROUND\t' | tail -1)
   node=$(printf '%s' "$last" | cut -f2); status=$(printf '%s' "$last" | cut -f5)
   unit=$(printf '%s' "$last" | cut -f10); unit=${unit:-main}
   lb=$(find "$root/.engineering/work/$slug/briefs" -name '*.md' 2>/dev/null | sort | tail -1)
@@ -189,8 +196,8 @@ next_step() { # node status slug [unit] -> sets $next and $stage (eng-orchestrat
     BUILD:*) next="SIMPLIFY: eng-architect reviews the diff into simplify.md, then a fresh eng-builder applies it" ;;
     SIMPLIFY:*) next="VERIFY: brief eng-verifier at the code-ready SHA" ;;
     VERIFY:PASS) next="PR: brief eng-release-ops to write pr.md and open the PR" ;;
-    VERIFY:*) next="round.sh $slug$uarg, then BUILD again with the verifier report (or REPLAN/ESCALATE if it says so)" ;;
-    ROUND:*) next="BUILD again for unit $unit with the verifier report (round.sh counted this fix)" ;;
+    VERIFY:ISSUES) next="BUILD again for unit $unit with the verifier report (round.sh already counted this ISSUES; if it said REPLAN or ESCALATE, follow that instead)" ;;
+    VERIFY:*) next="BUILD again with the verifier report once the blocker is cleared (unit $unit)" ;;
     REPLAN:start) next="eng-architect attacks the premise and rewrites plan.md, then round.sh $slug$uarg --replanned" ;;
     REPLAN:*) next="BUILD from the new plan" ;;
     PR:*|H3:*) next="merge: the human (L0) or eng-release-ops if the guard allows it at the project's level" ;;
@@ -216,13 +223,13 @@ next_step() { # node status slug [unit] -> sets $next and $stage (eng-orchestrat
 }
 
 write_state() { # slug: machine-readable state, rewritten from run.log on every add
-  local slug=$1 l sdir rows last ts n fr to st rd sh ar lb bf spent f un
+  local slug=$1 l sdir rows last ts n fr to st sh ar lb bf spent f un
   l=$(logfile "$slug"); sdir="$root/.engineering/state"; mkdir -p "$sdir"
   rows=$(grep -v '^#' "$l" | tail -n +2)
-  last=$(printf '%s\n' "$rows" | grep -v $'\tBRIEF\t' | grep -v $'\tBUDGET\t' | tail -1)
+  last=$(printf '%s\n' "$rows" | grep -v $'\tBRIEF\t' | grep -v $'\tBUDGET\t' | grep -v $'\tROUND\t' | tail -1)
   [ -n "$last" ] || last=$(printf '%s\n' "$rows" | tail -1)
   f() { printf '%s\n' "$last" | cut -f"$1"; }
-  ts=$(f 1) n=$(f 2) fr=$(f 3) to=$(f 4) st=$(f 5) rd=$(f 6) sh=$(f 7) ar=$(f 8) un=$(f 10); un=${un:-main}
+  ts=$(f 1) n=$(f 2) fr=$(f 3) to=$(f 4) st=$(f 5) sh=$(f 7) ar=$(f 8) un=$(f 10); un=${un:-main}
   lb=$(find "$root/.engineering/work/$slug/briefs" -name '*.md' 2>/dev/null | sort | tail -1)
   bf="$sdir/$slug.budget"; spent=0; [ -f "$bf" ] && spent=$(awk -F'\t' '{s+=$3} END{print s+0}' "$bf")
   next_step "$n" "$st" "$slug" "$un"
@@ -237,7 +244,7 @@ write_state() { # slug: machine-readable state, rewritten from run.log on every 
     echo "to: $(yq "$to")"
     echo "sha: $(yq "$sh")"
     echo "unit: $un"
-    echo "round: ${rd:-0}"
+    echo "round: $(round_now "$slug" "$un")"
     echo "artifact: $(yq "$ar")"
     echo "last_brief: $(yq "${lb#"$root"/}")"
     echo "tokens_spent: $spent"

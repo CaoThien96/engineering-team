@@ -717,6 +717,8 @@ class Analyzer:
     def analyze(self, text, cwd, depth=0, vars_=None, aliases=None):
         if depth > MAX_DEPTH:
             raise Deny("command nests shells too deep for the guard to read.")
+        if "ENG_ROUND_SH" in text:
+            raise Deny("ENG_ROUND_SH belongs to round.sh: only round.sh may write ROUND, REPLAN and ESCALATE run-log lines.")
         for inner in extract_substitutions(text):
             self.analyze(inner, cwd, depth + 1, dict(vars_ or {}), dict(aliases or {}))
         vars_ = dict(vars_ or {})
@@ -869,6 +871,8 @@ class Analyzer:
             raise Deny("only the human sets the autonomy level.")
         if hp == "round.sh" and "--reset" in ha:
             raise Deny("resetting the round counter is a human step.")
+        if hp == "runlog.sh" and ha[:1] == ["add"] and ha[2:3] and ha[2] in ("ROUND", "REPLAN", "ESCALATE"):
+            raise Deny("ROUND, REPLAN and ESCALATE run-log lines are written by round.sh only (VERIFY ISSUES --unit <id> runs it).")
         if hp == "budget.sh" and ("--reset" in ha or "--raise" in ha):
             raise Deny("resetting or raising a token budget is a human step.")
         if hp == "eng-incident-clear":

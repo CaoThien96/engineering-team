@@ -70,6 +70,11 @@ cd "$r" || exit 1
 # the guard keeps agents off --reset and the state files
 j() { jq -n --arg c "$1" --arg d "$r" '{hook_event_name:"beforeShellExecution",command:$c,cwd:$d}' | "$kit/hooks/guard-shell.sh" >/dev/null 2>&1; }
 if j '.engineering/round.sh demo --reset'; then failn=$((failn+1)); echo "FAIL guard denies --reset"; else pass=$((pass+1)); fi
+for c in '.engineering/runlog.sh add demo ROUND done --unit a' '.engineering/runlog.sh add demo REPLAN start' 'bash .engineering/runlog.sh add demo ESCALATE escalated' \
+         'ENG_ROUND_SH=1 .engineering/runlog.sh add demo NOTE done' 'export ENG_ROUND_SH=1; .engineering/runlog.sh add demo NOTE done' "bash -c 'ENG_ROUND_SH=1 true'"; do
+  if j "$c"; then failn=$((failn+1)); echo "FAIL guard denies: $c"; else pass=$((pass+1)); fi
+done
+if j '.engineering/runlog.sh add demo VERIFY ISSUES --unit a'; then pass=$((pass+1)); else failn=$((failn+1)); echo "FAIL guard allows VERIFY ISSUES"; fi
 if j '.engineering/round.sh demo'; then pass=$((pass+1)); else failn=$((failn+1)); echo "FAIL guard allows a normal round"; fi
 echo "round tests: $pass passed, $failn failed"
 [ $failn -eq 0 ]

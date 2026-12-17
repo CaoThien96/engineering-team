@@ -71,7 +71,7 @@ plan_file() {
 hash() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 log() { # node status note
   if [ -x "$root/.engineering/runlog.sh" ] && [ -d "$root/.engineering/work/$task" ]; then
-    "$root/.engineering/runlog.sh" add "$task" "$1" "$2" --note "$3" --unit "$ulabel" >/dev/null 2>&1 || true
+    ENG_ROUND_SH=1 "$root/.engineering/runlog.sh" add "$task" "$1" "$2" --note "$3" --unit "$ulabel" >/dev/null 2>&1 || true
   fi
 }
 limit() { if [ "$phase" = after_replan ]; then echo "$max_after"; else echo "$max"; fi; }

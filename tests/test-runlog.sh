@@ -31,7 +31,7 @@ t "brief saved as 01-BUILD.md" test -f .engineering/work/cart/briefs/01-BUILD.md
 t "brief logged" grep -q $'\tBRIEF\t' .engineering/work/cart/run.log
 nt "brief without --done refused" $L brief cart --node BUILD --unit main --from a --to b --input x
 t "resume after BUILD points to SIMPLIFY" bash -c "$L add cart BUILD done >/dev/null && $L resume cart | grep -q 'Next: SIMPLIFY'"
-t "resume after VERIFY ISSUES points to round.sh" bash -c "$L add cart VERIFY ISSUES >/dev/null && $L resume cart | grep -q 'Next: round.sh cart'"
+t "resume after VERIFY ISSUES says BUILD again (round.sh already counted it)" bash -c "$L add cart VERIFY ISSUES >/dev/null && $L resume cart | grep -q 'Next: BUILD again for unit main .*round.sh already counted'"
 t "resume shows the last brief" bash -c "$L resume cart | grep -q 'Last brief: .engineering/work/cart/briefs/01-BUILD.md'"
 # v0.4.1 intake: BA logs INTAKE, the skip path logs INTAKE skipped
 t "BA intake line is accepted" $L add dark-mode INTAKE done --from eng-ba --to eng-lead --artifact .engineering/work/dark-mode/intent.md
@@ -45,8 +45,16 @@ echo 'evidence' > ev.md
 mk() { $L add "$1" INTAKE done >/dev/null; shift; for e in "$@"; do $L add "${e%%:*}" "$(cut -d: -f2 <<< "$e")" "$(cut -d: -f3 <<< "$e")" --artifact ev.md >/dev/null; done; }
 rm -rf .engineering/work/cart
 mk a a:VERIFY:PASS a:MERGE:auto
-mk b b:VERIFY:ISSUES b:VERIFY:ISSUES b:REPLAN:start b:VERIFY:PASS b:MERGE:human
-mk c c:VERIFY:ISSUES c:ESCALATE:escalated
+# ROUND / REPLAN / ESCALATE lines now come only from round.sh: b's 3rd round call forces the re-plan, and c runs with
+# max_fix_rounds 0 / max_replans 0 so its first ISSUES escalates.
+mk b b:VERIFY:ISSUES b:VERIFY:ISSUES
+.engineering/round.sh b >/dev/null
+mk_tail() { for e in "$@"; do $L add "${e%%:*}" "$(cut -d: -f2 <<< "$e")" "$(cut -d: -f3 <<< "$e")" --artifact ev.md >/dev/null; done; }
+mk_tail b:VERIFY:PASS b:MERGE:human
+cp .engineering/project.yaml "$tmp/project.yaml.keep"
+printf 'name: shop\nrisk_tier: medium\ncaps:\n  max_fix_rounds: 0\n  max_replans: 0\n' > .engineering/project.yaml
+mk c c:VERIFY:ISSUES
+cp "$tmp/project.yaml.keep" .engineering/project.yaml
 s=$($L stats)
 t "3 tasks verified" grep -q 'tasks verified: *3' <<< "$s"
 t "1 first-pass PASS (33%)" grep -q 'PASS on first verify: *1 (33%)' <<< "$s"
@@ -82,7 +90,8 @@ t "resume after a revert points to LEARN" bash -c "$L resume m1 | grep -q 'Next:
 t "RESTATE is a node" $L add m2 RESTATE done --artifact .engineering/work/m2/run.log
 mk p p:VERIFY:PASS p:PR:done
 $L add q INTAKE done --from eng-ba --to eng-lead >/dev/null
-$L add e INTAKE done >/dev/null; $L add e ESCALATE escalated >/dev/null
+$L add e INTAKE done >/dev/null; printf 'name: shop\nrisk_tier: medium\ncaps:\n  max_fix_rounds: 0\n  max_replans: 0\n' > .engineering/project.yaml
+$L add e VERIFY ISSUES >/dev/null; cp "$tmp/project.yaml.keep" .engineering/project.yaml
 c=$($L catchup --since 2000-01-01)
 t "catch-up lists tasks that moved" grep -q '^  m1 ' <<< "$c"
 t "catch-up: a PR waits for the human" grep -q 'p .*review and merge the PR' <<< "$c"
@@ -143,5 +152,23 @@ t "resume names the unit" bash -c "$L resume demo | grep -q 'unit a'"
 t "state file has the unit" bash -c "$L state demo | grep -q '^unit: '"
 # a Builder check.sh failure is not a round: no VERIFY ISSUES, no ROUND
 t "BUILD done adds no ROUND line" bash -c "n=\$(grep -c \$'\tROUND\t' $LOG); $L add demo BUILD done --from eng-builder --unit b >/dev/null; [ \$(grep -c \$'\tROUND\t' $LOG) -eq \$n ]"
+# --- part 2b: no loopholes: unit-less ISSUES counts as main, hand-written ROUND/REPLAN/ESCALATE lines are refused ---
+rows_before=$(wc -l < "$LOG")
+rc_is "manual ROUND line refused (64)" 64 $L add demo ROUND done --unit z --note "unit=z n=1"
+rc_is "manual REPLAN line refused (64)" 64 $L add demo REPLAN start --unit z
+rc_is "manual ESCALATE line refused (64)" 64 $L add demo ESCALATE escalated --unit z
+t "refused manual lines wrote nothing" bash -c "[ \$(wc -l < $LOG) -eq $rows_before ]"
+t "refusal message names round.sh" bash -c "$L add demo ROUND done 2>&1 | grep -q 'written by round.sh only'"
+rc_is "a forged ENG_ROUND_SH is only the guard's job: runlog accepts it from round.sh's environment" 0 env ENG_ROUND_SH=1 $L add demo NOTE done
+rc_is "no-unit VERIFY ISSUES 1 returns 0 (counts unit main)" 0 $L add demo2 VERIFY ISSUES --from eng-verifier
+t "no-unit ISSUES incremented main's counter" bash -c ".engineering/round.sh demo2 --status | grep -q '^demo2/main: 1/2'"
+rc_is "no-unit VERIFY ISSUES 2 returns 0" 0 $L add demo2 VERIFY ISSUES --from eng-verifier
+rc_is "no-unit VERIFY ISSUES 3 returns 4 (REPLAN)" 4 $L add demo2 VERIFY ISSUES --from eng-verifier
+t "main has 2 ROUND lines, written by round.sh" bash -c "[ \$(grep \$'\tROUND\t' .engineering/work/demo2/run.log | awk -F'\t' '\$10==\"main\"' | wc -l) -eq 2 ]"
+rc_is "BUILD brief for main refused at REPLAN pending" 1 $L brief demo2 --node BUILD --from eng-lead --to eng-builder --input plan.md --done check --unit main
+mv .engineering/round.sh "$tmp/round.sh.away"; rows_before=$(wc -l < .engineering/work/demo2/run.log)
+rc_is "VERIFY ISSUES without round.sh is refused (64)" 64 $L add demo2 VERIFY ISSUES --unit q
+t "and nothing was logged" bash -c "[ \$(wc -l < .engineering/work/demo2/run.log) -eq $rows_before ]"
+mv "$tmp/round.sh.away" .engineering/round.sh
 echo "runlog tests: $pass passed, $failn failed"
 [ $failn -eq 0 ]

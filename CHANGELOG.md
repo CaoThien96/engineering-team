@@ -27,6 +27,13 @@ Round hardening, part 2 of 4 (`runlog.sh`)
 - `runlog.sh brief --node BUILD` requires `--unit <id>` and is refused (non-zero, nothing written, no BRIEF line) while that unit's newest VERIFY is ISSUES with no later ROUND or `REPLAN done` (this covers REPLAN pending and ESCALATE), and when a BUILD brief of that unit has no VERIFY line after it. Briefs record `Unit:` and that unit's `round.sh --status`.
 - `resume` / `state` / next-step show the unit.
 
+Round hardening, part 2b (closing two bypasses found in part 2)
+
+- `runlog.sh add <slug> VERIFY ISSUES` without `--unit` now behaves exactly like `--unit main`: it runs `round.sh` and returns its exit code. If `.engineering/round.sh` is missing the call is refused (64) before anything is logged. This replaces the part 2 note that a unit-less ISSUES only logs.
+- `ROUND`, `REPLAN` and `ESCALATE` lines are accepted by `runlog.sh add` only when `round.sh` is the caller (`ENG_ROUND_SH=1`, exported by round.sh for its own runlog calls); a hand-written one exits 64 and writes nothing.
+- The guard denies agent commands that mention `ENG_ROUND_SH` or run `runlog.sh add <slug> ROUND|REPLAN|ESCALATE`.
+- `resume`/`state`/next-step treat `ROUND` lines as bookkeeping (like BRIEF): after an ISSUES the next step is "BUILD again for unit X (round.sh already counted it)"; the state `round:` value is read from the unit's counter.
+
 ## 0.7.1 (14 Dec 2026)
 
 P0 hardening from the 0.7.0 review
