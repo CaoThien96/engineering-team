@@ -22,7 +22,7 @@ newrepo() { # -> $r: main with project.yaml and src/a.js; branch eng/demo; $X = 
   cp "$kit/scripts/ci-rounds.sh" "$r/.engineering/"; echo 'v1' > "$r/src/a.js"; echo ev > "$r/.engineering/work/demo/ev.md"
   git -C "$r" add -A; git -C "$r" commit -qm code; X=$(git -C "$r" rev-parse --short=12 HEAD)
   git -C "$r" checkout -q -b eng/demo; cd "$r" || exit 1; CI=.engineering/ci-rounds.sh; LOG=.engineering/work/demo/run.log
-  printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+  printf '# run-log v1\trun_id=demo-20261217\tproject=demo\n# kit-upgrade 0.7.4\tbaseline\t2026-12-17T00:00:00+00:00\trounds before this line are not judged by ci-rounds R1-R5/R7\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
 }
 row() { # node status [unit] [note] [sha]
   printf '2026-12-17T10:00:00+0700\t%s\t\t\t%s\t0\t%s\t\t%s\t%s\n' "$1" "$2" "${5:-$X}" "${4:-}" "${3-main}" >> "$LOG"; }
@@ -132,10 +132,10 @@ passes "R6: an append-only history of several commits passes"
 newrepo; row BUILD done a; row VERIFY ISSUES a; row ROUND done a "unit=a n=1"; row BUILD done a; row VERIFY PASS a; seal
 grep -v -e $'\tVERIFY\t.*ISSUES' -e $'\tROUND\t' "$LOG" > "$tmp/pruned"; cp "$tmp/pruned" "$LOG"; seal
 fails_with "R6: a later commit that deletes an ISSUES + ROUND pair fails" "R6.*changed the run log"
-out=$(ENG_BRANCH=eng/demo $CI 2>&1); t "R6 names the commit, the parent and the first changed line" bash -c "grep -Eq 'commit [0-9a-f]{40} changed the run log of its parent [0-9a-f]{40}; first changed line 4' <<< \"\$0\"" "$out"
+out=$(ENG_BRANCH=eng/demo $CI 2>&1); t "R6 names the commit, the parent and the first changed line" bash -c "grep -Eq 'commit [0-9a-f]{40} changed the run log of its parent [0-9a-f]{40}; first changed line 5' <<< \"\$0\"" "$out"
 t "the pruned log alone satisfies R1..R5 (only R6 fails)" bash -c "! grep -E 'FAIL R[1-5]' <<< \"\$0\"" "$out"
-newrepo; row BUILD done a; row VERIFY PASS a; seal; sed -i '3s/\tdone\t/\tstart\t/' "$LOG"; seal
-fails_with "R6: a commit that edits a middle line fails" "R6.*first changed line 3"
+newrepo; row BUILD done a; row VERIFY PASS a; seal; sed -i '4s/\tdone\t/\tstart\t/' "$LOG"; seal
+fails_with "R6: a commit that edits a middle line fails" "R6.*first changed line 4"
 newrepo; row BUILD done a; row VERIFY PASS a; seal; cp "$LOG" "$tmp/keep"; git rm -q "$LOG"; git commit -qm "drop log"; cp "$tmp/keep" "$LOG"; seal
 fails_with "R6: a commit that deletes run.log fails even if it is restored later" "R6.*deletes"
 newrepo; row BUILD done a; row VERIFY PASS a; seal; git checkout -q -b side main
@@ -170,6 +170,39 @@ fails_with "log of three ISSUES on one unit (REPLAN pending, no PASS) fails" "R4
 # state files are never read: a counter file does not influence the verdict
 newrepo; row VERIFY ISSUES a; row VERIFY PASS a; seal; mkdir -p .engineering/state; printf 'phase=build\nn=1\n' > .engineering/state/demo.a.rounds
 fails_with "state files are ignored (R1 still fails)" "R1"
+# Baseline (kit-upgrade): rows before the last # kit-upgrade line are ignored for R1-R5/R7; R6 skips pre-marker history
+newrepo
+# rewrite the log: ISSUES with no ROUND before the marker, clean PASS after
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+row VERIFY ISSUES a
+printf '# kit-upgrade 0.7.4\tbaseline\t2026-12-17T00:00:00+00:00\trounds before this line are not judged by ci-rounds R1-R5/R7\n' >> "$LOG"
+row BUILD done a; row VERIFY PASS a; seal
+passes "baseline: ISSUES with no ROUND before the marker + PASS after passes"
+newrepo
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\n# kit-upgrade 0.7.4\tbaseline\t2026-12-17T00:00:00+00:00\trounds before this line are not judged by ci-rounds R1-R5/R7\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+row VERIFY ISSUES a; row VERIFY PASS a; seal
+fails_with "baseline: ISSUES without ROUND after the marker fails R1" "R1"
+# R6: pre-marker history that deleted lines is skipped
+newrepo
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+row VERIFY ISSUES a; row ROUND done a "unit=a n=1"; row VERIFY PASS a; seal
+# delete the ISSUES+ROUND pair (would fail R6 if judged) — still no marker
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+row VERIFY PASS a; seal
+passes "baseline: R6 does not fail on a pre-marker history that deleted lines"
+# R6: post-marker delete still fails
+newrepo; row VERIFY ISSUES a; row ROUND done a "unit=a n=1"; row VERIFY PASS a; seal
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\n# kit-upgrade 0.7.4\tbaseline\t2026-12-17T00:00:00+00:00\trounds before this line are not judged by ci-rounds R1-R5/R7\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+row VERIFY PASS a; seal
+fails_with "baseline: R6 still fails if a post-marker commit deletes a line" "R6.*changed the run log"
+# R7: CHECK lines before the marker do not affect numbering
+newrepo
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"
+ck a 9; ck a 9
+printf '# kit-upgrade 0.7.4\tbaseline\t2026-12-17T00:00:00+00:00\trounds before this line are not judged by ci-rounds R1-R5/R7\n' >> "$LOG"
+ck a 1; row VERIFY PASS a; seal
+passes "baseline: R7 numbering ignores CHECK lines before the marker"
+
 # onboarding: ci-rounds.sh installed, wired into the workflow, run log is not gitignored
 o=$tmp/onboarded; mkdir -p "$o"; git -C "$o" init -q -b main; printf '{"name":"app","scripts":{"test":"node -e 0"}}\n' > "$o/package.json"
 "$kit/scripts/onboard-project.sh" "$o" --risk low >/dev/null 2>&1

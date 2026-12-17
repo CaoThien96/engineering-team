@@ -38,6 +38,8 @@ ensure() { # slug
   d="$root/.engineering/work/$1"; mkdir -p "$d"; l=$(logfile "$1")
   if [ ! -f "$l" ]; then
     printf '# run-log v1\trun_id=%s-%s\tproject=%s\n' "$1" "$(date +%Y%m%d)" "$(project)" > "$l"
+    # kit-upgrade baseline: rows before this line are not judged by ci-rounds R1-R5/R7 (same marker onboard appends to old logs)
+    printf '# kit-upgrade 0.7.4\tbaseline\t%s\trounds before this line are not judged by ci-rounds R1-R5/R7\n' "$(date -Iseconds 2>/dev/null || date +%Y-%m-%dT%H:%M:%S%z)" >> "$l"
     printf 'ts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' >> "$l"
   fi
 }

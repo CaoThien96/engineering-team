@@ -10,12 +10,22 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 - `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
 - Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
 
+## 0.7.4 (17 Dec 2026)
+
+Automatic upgrade for already-onboarded projects (re-run onboard; no manual 4-step checklist).
+
+- Workflow: when `.github/workflows/eng-checks.yml` already exists and has no step named "Fix-round proof", onboard inserts that step (exact env block from `templates/ci/eng-checks.yml`: `ENG_BASE`, `ENG_BRANCH`, `ENG_HEAD`, `run: .engineering/ci-rounds.sh --ci`) after the "Project checks" step, or after the last `run: .engineering/check.sh` step if the name differs. Custom setup steps are preserved; the whole file is not rewritten. If the step is already there, the file is kept. If there is no Project checks / check.sh step at all, onboard logs a NOTE and does not invent placement. Agents still cannot edit workflows; only onboard (human-run) may. New projects and unedited pre-0.5 stubs still take the write-from-template path.
+- Baseline marker: on every onboard (including re-onboard), each existing `.engineering/work/*/run.log` that does not yet contain a `# kit-upgrade` comment gets one line appended (never rewriting earlier lines): `# kit-upgrade 0.7.4\tbaseline\t<ISO-8601 with offset>\trounds before this line are not judged by ci-rounds R1-R5/R7`. New logs from `runlog.sh` get the same marker right after the `# run-log v1` header, so every log has exactly one baseline. Onboard logs how many files were marked.
+- `ci-rounds.sh` is baseline-aware: R1, R2, R3, R4, R5 and R7 ignore every data row (and ROUND/CHECK numbering) before the last `# kit-upgrade` line; rows on/after it are judged as today. With no marker, the whole file is judged (un-upgraded checkouts). R6 only enforces on commits whose log contains a `# kit-upgrade` line or whose parent already has the marker; pre-marker history is skipped with no failure. Once the marker exists, R6 still requires append-only including keeping the marker.
+- Docs: ARCHITECTURE three-locks section describes re-onboard (scripts + Fix-round proof insert + baseline). The 0.7.2 human checklist no longer tells already-onboarded projects to patch the workflow by hand.
+- Known limits: a project that never re-onboards stays on old scripts and an old workflow; R6 still cannot see amend/rebase before the push; a baseline does not rewrite history, it only stops judging old rows.
+
 ## 0.7.3 (17 Dec 2026)
 
 Part A: append-only run log in CI
 - `scripts/ci-rounds.sh` rule R6: for every commit in `ENG_BASE..head` (merged-in commits included) and every parent of it, if the parent has `.engineering/work/<slug>/run.log` the commit must have it and start with the parent's exact bytes; only appended lines pass. The failure names the commit, the parent and the first changed line. Before, only the final log was read, so deleting a `VERIFY ISSUES` line together with its `ROUND` line in a later commit left a consistent log and a green check.
 - Reads git objects only (no checkout). `ENG_BASE` defaults to origin/main, then main, then master; an unresolvable base fails. The workflow template already uses `fetch-depth: 0`.
-- Known limits: a log edited before the first commit that contains it, an amend, or a rebase before the push cannot be seen; ci-rounds proves the log is consistent, not that the Verifier ran the checks. Existing projects need the updated `ci-rounds.sh` (re-onboard or copy it).
+- Known limits: a log edited before the first commit that contains it, an amend, or a rebase before the push cannot be seen; ci-rounds proves the log is consistent, not that the Verifier ran the checks. Existing projects: re-onboard (0.7.4+) refreshes `ci-rounds.sh`, inserts the Fix-round proof step if missing, and baselines old run logs.
 
 Part B: a separate Builder counter for `check.sh` failures, with consequences
 - `check.sh --unit <u>` (slug from the `eng/<slug>` branch, or `--slug`): a failing lint, typecheck, test or build stage calls `round.sh <slug> --unit <u> --check-fail`. Each failure is counted per unit (state key `checks`), logged as `CHECK fail` with note `unit=<u> c=<n>` and the script exits 1. Cap `caps.max_check_fail_rounds`, default 3 (the Lead's default) per BUILD attempt; the 4th failure is REPLAN (exit 4, shares `max_replans`), and after the re-plan the next overflow is ESCALATE (exit 3). `caps.max_total_check_fails`, default 9 per task, also exits 3. The counter is separate from `max_fix_rounds` / `max_total_fix_rounds`.
@@ -24,7 +34,7 @@ Part B: a separate Builder counter for `check.sh` failures, with consequences
 - `round.sh --reset` (human) now also logs `REPLAN reset` for the unit, so the BUILD gate and CI can see the restart.
 - CI rule R7: the unit's CHECK lines are numbered `c=1..n`, restarting after each BUILD brief line of that unit and after REPLAN done/reset; at most the per-attempt cap, and at most the per-task cap in total.
 - Roles/docs: `builder.md` step 4 now runs `check.sh --unit <u>`, says the Builder counter is separate and that it never calls `round.sh` by hand or writes CHECK/ROUND lines; Lead, build/verify stages, AGENTS.md, brief template and ARCHITECTURE aligned. Prose tests that pinned "the Builder does not count" were replaced.
-- Known limits: the counter only sees what `check.sh --unit` reports; a Builder who runs the project commands directly, or runs `check.sh` without `--unit`, is not counted, and a Builder that stops reporting is not detected. A BUILD brief reset happens before the brief is written, so a brief refused later for length still resets the counter. After a human `--reset`, R2 still counts every ROUND line of the unit and task against the caps. Existing projects need the updated scripts and `ci-rounds.sh` (re-onboard or copy them); upgrading old projects is not part of this release.
+- Known limits: the counter only sees what `check.sh --unit` reports; a Builder who runs the project commands directly, or runs `check.sh` without `--unit`, is not counted, and a Builder that stops reporting is not detected. A BUILD brief reset happens before the brief is written, so a brief refused later for length still resets the counter. After a human `--reset`, R2 still counts every ROUND line of the unit and task against the caps. Existing projects: re-onboard (0.7.4+) refreshes the scripts and upgrades the workflow/baselines.
 
 ## 0.7.2 (17 Dec 2026)
 
@@ -42,7 +52,7 @@ What changed
 - Tests: `test-rounds.sh`, `test-runlog.sh`, new `test-ci-rounds.sh` (in `run-all.sh`), plus prose pins in `test-roles.sh`/`test-prose.sh`; `test-tokens.sh` briefs now pass `--unit`.
 
 What the human must do
-- Install the workflow step: new projects get it from onboarding; a project onboarded earlier keeps its `.github/workflows/eng-checks.yml`, so add the "Fix-round proof" step from `templates/ci/eng-checks.yml` by hand and get `ci-rounds.sh` into `.engineering/` (re-onboard, or copy `scripts/ci-rounds.sh`). Keep `eng-checks` a required check.
+- Install the workflow step: new projects get it from onboarding; already-onboarded projects: re-run onboard (0.7.4+) to refresh scripts, insert the "Fix-round proof" step if missing, and append a kit-upgrade baseline to old run logs. Keep `eng-checks` a required check.
 - Run logs must be committed on `eng/<slug>`; the Lead logs a Verifier PASS for every unit that ever had ISSUES, at the final code SHA; after it only `.engineering/work/<slug>/` files may change.
 - A human `round.sh --reset` restarts n at 1 and trips R2: fix the run log by hand.
 

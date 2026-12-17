@@ -45,7 +45,7 @@ t "lead.md forbids counting by hand and hand-written ROUND lines" grep -q 'by ha
 t "lead.md and verify stage name the per-unit PASS rule (R4) and the post-PASS rule (R5)" bash -c "grep -q 'R4' '$kit/roles/lead.md' && grep -q 'R5' '$kit/roles/lead.md' && grep -q 'R4' '$kit/skills/eng-orchestrate/stages/verify.md' && grep -q 'R5' '$kit/skills/eng-orchestrate/stages/verify.md'"
 t "build stage briefs BUILD with --unit and warns about --reset (R2)" bash -c "grep -q 'brief <slug> --node BUILD --unit <u>' '$kit/skills/eng-orchestrate/stages/build.md' && grep -q 'R2' '$kit/skills/eng-orchestrate/stages/build.md' && grep -q 'max_total_fix_rounds' '$kit/skills/eng-orchestrate/stages/build.md'"
 t "no role or stage file uses round.sh <slug> without --unit" sh -c "! grep -rn 'round\.sh <slug>' '$kit/roles' '$kit/skills' | grep -v -- '--unit'"
-t "ARCHITECTURE.md describes the three locks and the hand-added workflow step" bash -c "grep -q 'three locks' '$kit/docs/ARCHITECTURE.md' && grep -q 'Fix-round proof' '$kit/docs/ARCHITECTURE.md' && grep -q 'by hand' '$kit/docs/ARCHITECTURE.md'"
+t "ARCHITECTURE.md describes the three locks and re-onboard upgrade" bash -c "grep -q 'three locks' '$kit/docs/ARCHITECTURE.md' && grep -q 'Fix-round proof' '$kit/docs/ARCHITECTURE.md' && grep -q 'Re-running onboard' '$kit/docs/ARCHITECTURE.md' && grep -q 'kit-upgrade' '$kit/docs/ARCHITECTURE.md'"
 t "GUARD.md lists the round log line block" grep -q 'ENG_ROUND_SH' "$kit/docs/GUARD.md"
 echo "prose tests: $pass passed, $failn failed"
 [ $failn -eq 0 ]
