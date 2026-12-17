@@ -48,7 +48,7 @@ Why 2 rounds then one re-plan: Codacy reported that past about two self-correcti
 
 | Loop | Node | Done when | Cap |
 | --- | --- | --- | --- |
-| Build-fix | builder | `check.sh` PASS | same attempt, not counted |
+| Build-fix | builder | `check.sh --unit <u>` PASS | same attempt; failures counted on the Builder counter: 3 per attempt, then REPLAN, then ESCALATE; 9 per task |
 | Verify-fix | verifier ISSUES, then a fresh builder | verifier PASS at the SHA | 2 rounds, then REPLAN, then 1 round, then ESCALATE |
 | Correct / LEARN | after a human correction or a finding tagged `repeat` | new check fails on the past mistake | one commit per class |
 
@@ -57,7 +57,7 @@ Why 2 rounds then one re-plan: Codacy reported that past about two self-correcti
 Skipping the counter must be impossible, not just discouraged:
 
 1. **Brief gate** (`runlog.sh brief --node BUILD --unit <u>`): refused while the unit's newest VERIFY is ISSUES with no ROUND (or `REPLAN done`) after it, which covers REPLAN pending and ESCALATE, and while the unit's previous BUILD brief has no VERIFY after it. `VERIFY ISSUES` itself runs `round.sh`; ROUND, REPLAN and ESCALATE lines are accepted only from `round.sh`.
-2. **CI proof** (`ci-rounds.sh --ci`, the "Fix-round proof" step of the `eng-checks` workflow, a required check): reads `.engineering/work/<slug>/run.log` of the PR branch and fails on a missing ROUND (R1), wrong numbering or over a cap (R2), a ROUND with no ISSUES (R3), a last VERIFY that is not PASS, per unit too (R4: log a PASS for every unit that ever had ISSUES), and any file outside `.engineering/work/<slug>/` changed after the last VERIFY PASS sha (R5). Thien installs the workflow step. Onboarding keeps an existing `.github/workflows/eng-checks.yml`, so a project onboarded earlier must add the "Fix-round proof" step by hand (copy it from `templates/ci/eng-checks.yml`) and get `ci-rounds.sh` by re-onboarding. A human `round.sh --reset` restarts n at 1 and trips R2; the human fixes the log by hand.
+2. **CI proof** (`ci-rounds.sh --ci`, the "Fix-round proof" step of the `eng-checks` workflow, a required check): reads `.engineering/work/<slug>/run.log` of the PR branch and fails on a missing ROUND (R1), wrong numbering or over a cap (R2), a ROUND with no ISSUES (R3), a last VERIFY that is not PASS, per unit too (R4: log a PASS for every unit that ever had ISSUES), and any file outside `.engineering/work/<slug>/` changed after the last VERIFY PASS sha (R5). R6 walks every commit of `ENG_BASE..head` (merged-in commits too) and every parent of it and requires the run log to be append-only: if the parent has the log, the commit has it and begins with the parent's exact bytes. Known limits of R6: it judges only commits that reach the pushed branch, so deleting a line before the first commit that contains it, amending, or rebasing before the push is not detected; and `ci-rounds.sh` proves the log is consistent, not that the Verifier ran the checks. Thien installs the workflow step. Onboarding keeps an existing `.github/workflows/eng-checks.yml`, so a project onboarded earlier must add the "Fix-round proof" step by hand (copy it from `templates/ci/eng-checks.yml`) and get `ci-rounds.sh` by re-onboarding. R7 numbers the Builder's CHECK lines per unit (`c=1..n`, restarting after each BUILD brief line of the unit and after REPLAN done or reset), allows at most `caps.max_check_fail_rounds` (default 3, the Lead's default) per attempt and `caps.max_total_check_fails` (default 9) per task. The CHECK counter lives in `round.sh` (`--check-fail`, called by `check.sh --unit`; CHECK lines are written only by `round.sh`, refused and guard-blocked otherwise, and a BUILD brief resets the counter). A human `round.sh --reset` logs `REPLAN reset` and restarts n and the check counter; the ROUND caps in R2 still count all ROUND lines of the unit and the task, so a reset past a cap still trips R2 and the human fixes the log by hand. Known limit of the Builder counter: it counts only what `check.sh --unit` reports; a Builder who runs the project commands directly, or runs `check.sh` without `--unit`, is not counted.
 3. **Guard blocks**: agents cannot run `round.sh --reset`, set `ENG_ROUND_SH`, run `runlog.sh add <slug> ROUND|REPLAN|ESCALATE`, or edit `round.sh`, `runlog.sh` and `ci-rounds.sh`. See `docs/GUARD.md`.
 
 ## 3. Graph: who hands what to whom
@@ -71,7 +71,7 @@ Skipping the counter must be impossible, not just discouraged:
    -> eng-lead: routes from the approved intent (briefs, run log, rounds)
    -> eng-architect: DESIGN spec.md (options compared, risk classes) -> plan.md
         any risk class or risk_tier high ----------------------[H2: spec-only PR merged (A), or eng-approve spec]
-   -> eng-builder x N on eng/<slug>: BUILD --loop--> check.sh   (the Builder fixes in the same attempt; it never counts)
+   -> eng-builder x N on eng/<slug>: BUILD --loop--> check.sh   (the Builder fixes in the same attempt; `check.sh --unit` counts its failures on a separate counter)
    -> eng-architect: SIMPLIFY review -> simplify.md (removal list) -> fresh eng-builder applies it
    -> eng-verifier (fresh, report-only): VERIFY
         pass 1: check.sh + verify-<app> on the real app at the SHA -> verify-report.md (evidence)

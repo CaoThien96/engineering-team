@@ -6,7 +6,7 @@
 # Usage:
 #   runlog.sh add <slug> <NODE> <STATUS> [--from R] [--to R] [--sha S] [--artifact P] [--note T] [--unit U]
 #        VERIFY ISSUES (unit main without --unit) also runs round.sh <slug> --unit U and exits with its code (0 fix, 4 REPLAN, 3 ESCALATE)
-#        ROUND, REPLAN and ESCALATE lines are written by round.sh only; a hand-written one is refused (exit 64)
+#        ROUND, CHECK, REPLAN and ESCALATE lines are written by round.sh only; a hand-written one is refused (exit 64)
 #   runlog.sh brief <slug> --node N --from R --to R --input "paths" --done "check" [--note T] [--unit U]
 #        --node BUILD needs --unit; refused while that unit has VERIFY ISSUES without a ROUND/REPLAN done after it, or a BUILD brief without a VERIFY after it
 #        writes .engineering/work/<slug>/briefs/NN-<NODE>.md with the six-field header and logs it
@@ -18,7 +18,7 @@
 #   runlog.sh agents [--since DATE]    per agent: rework rounds, first-pass rate, revert rate; flags who often gets it wrong
 #   runlog.sh catchup [--since TS]     morning summary after unattended runs: what moved, what needs the human
 # INTAKE: eng-ba logs `INTAKE done --from eng-ba --to eng-lead` when intent.md is ready; the skip path logs `INTAKE skipped --from human --to eng-lead --note "<why>"`.
-# NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
+# NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND CHECK PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
 # Run log columns: ts node from to status round sha artifact note unit (unit last, default main; old 9-column logs read as main).
 # Briefs longer than caps.max_brief_chars (default 2000, about 500 tokens) are refused: pass paths, not text.
 # VERIFY status: PASS | ISSUES | BLOCKED. VERIFY PASS needs --artifact: the runtime evidence report (a file).
@@ -26,7 +26,7 @@
 set -u
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cfg="$root/.engineering/project.yaml"
-nodes=" INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET "
+nodes=" INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND CHECK PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET "
 die() { echo "runlog.sh: $*" >&2; exit 64; }
 slug_ok() { case "$1" in ""|*[!A-Za-z0-9._-]*) die "task slug may use letters, digits, . _ - only";; esac; }
 clean() { printf '%s' "$1" | tr '\t\n\r' '   '; }
@@ -43,6 +43,9 @@ ensure() { # slug
 }
 run_id() { sed -n '1s/.*run_id=\([^[:space:]]*\).*/\1/p' "$(logfile "$1")"; }
 unit_ok() { case "$1" in ""|*[!A-Za-z0-9_-]*) die "unit id may use letters, digits, _ - only";; esac; }
+check_now() { # slug [unit]: counted check.sh failures of the unit's current BUILD attempt
+  s="$root/.engineering/state/$1.rounds"; case "${2:-main}" in main) ;; *) s="$root/.engineering/state/$1.$2.rounds" ;; esac
+  [ -f "$s" ] && sed -n 's/^checks=//p' "$s" | head -1 | grep . || echo 0; }
 round_now() { # slug [unit]: fix rounds of that unit (main = the legacy <slug>.rounds file)
   s="$root/.engineering/state/$1.rounds"; case "${2:-main}" in main) ;; *) s="$root/.engineering/state/$1.$2.rounds" ;; esac
   [ -f "$s" ] || { echo 0; return; }
@@ -62,8 +65,8 @@ add() { # slug node status [opts]
     esac
   done
   if [ -n "$unit_given" ]; then unit_ok "$unit"; else unit=main; fi
-  # ROUND / REPLAN / ESCALATE lines are the round counter's record: only round.sh (which exports ENG_ROUND_SH=1) writes them
-  case "$node" in ROUND|REPLAN|ESCALATE)
+  # ROUND / CHECK / REPLAN / ESCALATE lines are the round counters' record: only round.sh (which exports ENG_ROUND_SH=1) writes them
+  case "$node" in ROUND|CHECK|REPLAN|ESCALATE)
     [ "${ENG_ROUND_SH:-}" = 1 ] || die "$node lines are written by round.sh only (VERIFY ISSUES --unit <id> runs it); a hand-written $node line is refused" ;;
   esac
   if [ "$node:$status" = VERIFY:ISSUES ] && [ ! -x "$root/.engineering/round.sh" ]; then
@@ -94,11 +97,15 @@ log_rows() { l=$(logfile "$1"); [ -f "$l" ] || return 0
 build_gate() {
   verdict=$(log_rows "$1" | awk -F'\t' -v u="$2" '$1==u {
       if ($2=="VERIFY") { vi=NR; pend=($3=="ISSUES") }
-      else if ($2=="ROUND" || ($2=="REPLAN" && $3=="done")) pend=0
+      else if ($2=="ROUND") pend=0
+      else if ($2=="REPLAN" && $3=="start") blk=1
+      else if ($2=="REPLAN" && ($3=="done" || $3=="reset")) { blk=0; pend=0 }
+      else if ($2=="ESCALATE") blk=1
       else if ($2=="BRIEF" && $4=="BUILD") bi=NR }
-    END { if (pend) print "issues"; else if (bi > 0 && bi > vi) print "repeat"; else print "ok" }')
+    END { if (blk) print "blocked"; else if (pend) print "issues"; else if (bi > 0 && bi > vi) print "repeat"; else print "ok" }')
   case $verdict in
     issues) echo "runlog.sh: BUILD brief for unit $2 refused: its newest VERIFY is ISSUES and round.sh has not allowed a fix (no ROUND or REPLAN done after it). Log it with: runlog.sh add $1 VERIFY ISSUES --unit $2; on REPLAN run round.sh $1 --unit $2 --replanned after the architect rewrites plan.md; on ESCALATE stop and hand to the human." >&2; return 1 ;;
+    blocked) echo "runlog.sh: BUILD brief for unit $2 refused: the unit is REPLAN-pending or escalated (a REPLAN start or ESCALATE line has no REPLAN done after it; Verifier ISSUES or check.sh failures used the budget). Architect re-plans, then round.sh $1 --unit $2 --replanned; on ESCALATE stop and hand to the human." >&2; return 1 ;;
     repeat) echo "runlog.sh: BUILD brief for unit $2 refused: a BUILD brief for this unit is already open with no VERIFY line after it. Log the Verifier result first." >&2; return 1 ;;
   esac
   return 0
@@ -127,6 +134,8 @@ brief() {
   out="$d/$n-$node.md"
   base=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || echo none)
   if [ -n "$unit" ] && [ "$unit" != main ]; then ua=(--unit "$unit"); else ua=(); fi
+  # a new BUILD attempt starts with a fresh Builder check-failure counter (reset first, so the brief shows the attempt it starts)
+  if [ "$node" = BUILD ] && [ -x "$root/.engineering/round.sh" ]; then ENG_ROUND_SH=1 "$root/.engineering/round.sh" "$slug" "${ua[@]}" --check-reset >/dev/null 2>&1 || true; fi
   rounds=$("$root/.engineering/round.sh" "$slug" "${ua[@]}" --status 2>/dev/null || echo "$slug: 0 fix rounds")
   {
     echo "PROJECT_ID: $(project)"
@@ -196,6 +205,7 @@ next_step() { # node status slug [unit] -> sets $next and $stage (eng-orchestrat
     BUILD:*) next="SIMPLIFY: eng-architect reviews the diff into simplify.md, then a fresh eng-builder applies it" ;;
     SIMPLIFY:*) next="VERIFY: brief eng-verifier at the code-ready SHA" ;;
     VERIFY:PASS) next="PR: brief eng-release-ops to write pr.md and open the PR" ;;
+    CHECK:*) next="fix the failing check and run .engineering/check.sh --unit $unit again (Builder counter, see Rounds); on REPLAN or ESCALATE stop and report BLOCKED" ;;
     VERIFY:ISSUES) next="BUILD again for unit $unit with the verifier report (round.sh already counted this ISSUES; if it said REPLAN or ESCALATE, follow that instead)" ;;
     VERIFY:*) next="BUILD again with the verifier report once the blocker is cleared (unit $unit)" ;;
     REPLAN:start) next="eng-architect attacks the premise and rewrites plan.md, then round.sh $slug$uarg --replanned" ;;
@@ -245,6 +255,7 @@ write_state() { # slug: machine-readable state, rewritten from run.log on every 
     echo "sha: $(yq "$sh")"
     echo "unit: $un"
     echo "round: $(round_now "$slug" "$un")"
+    echo "check_fails: $(check_now "$slug" "$un")"
     echo "artifact: $(yq "$ar")"
     echo "last_brief: $(yq "${lb#"$root"/}")"
     echo "tokens_spent: $spent"

@@ -872,8 +872,10 @@ class Analyzer:
             raise Deny("only the human sets the autonomy level.")
         if hp == "round.sh" and "--reset" in ha:
             raise Deny("resetting the round counter is a human step.")
-        if hp == "runlog.sh" and ha[:1] == ["add"] and ha[2:3] and ha[2] in ("ROUND", "REPLAN", "ESCALATE"):
-            raise Deny("ROUND, REPLAN and ESCALATE run-log lines are written by round.sh only (VERIFY ISSUES --unit <id> runs it).")
+        if hp == "round.sh" and "--check-reset" in ha:
+            raise Deny("--check-reset is internal to runlog.sh brief; resetting a counter by hand is a human step.")
+        if hp == "runlog.sh" and ha[:1] == ["add"] and ha[2:3] and ha[2] in ("ROUND", "CHECK", "REPLAN", "ESCALATE"):
+            raise Deny("ROUND, CHECK, REPLAN and ESCALATE run-log lines are written by round.sh only (VERIFY ISSUES --unit <id> and check.sh --unit <id> run it).")
         if hp == "budget.sh" and ("--reset" in ha or "--raise" in ha):
             raise Deny("resetting or raising a token budget is a human step.")
         if hp == "eng-incident-clear":

@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Stack-agnostic project checks. Same command locally, in hooks and in CI.
 # Reads commands from .engineering/project.yaml (written by onboard-project.sh).
-# Usage: .engineering/check.sh [--fast | --ci | --secrets-only]
+# Usage: .engineering/check.sh [--fast | --ci | --secrets-only] [--unit <u> [--slug <s>]]
 #   default        lint, typecheck, test, secret scan of uncommitted + staged changes
 #   --fast         lint, typecheck, secret scan (no tests)
 #   --ci           everything incl. build, secret scan of ENG_BASE...HEAD
 #   --secrets-only staged secret scan only (for a git pre-commit hook)
+#   --unit <u>     (default and --fast only) the Builder counter: when lint, typecheck, test or build fails, this run reports ONE
+#                  failure with `.engineering/round.sh <slug> --unit <u> --check-fail` (slug from the eng/<slug> branch or --slug), prints its
+#                  message and exits 1 as usual, or 4 (REPLAN) / 3 (ESCALATE) when round.sh says so. Secrets, gates and the other
+#                  stages never count; --ci and --secrets-only never count.
 # Env: ENG_FIX_MODE=1 fails if test files changed since ENG_FIX_BASE (default HEAD).
 #      ENG_ROLE=<ba|lead|architect|builder|verifier|release-ops> also runs scope.sh for that role (ENG_SCOPE_BASE = the brief's base SHA).
 # On a task branch (<branch_prefix><slug>, default eng/<slug>) it also checks, locally:
@@ -14,11 +18,20 @@
 #                public-api paths without their class marked print a WARN
 #   options      spec.md compares at least two real options per material choice (FAIL)
 set -u
-mode=${1:-default}
+mode=default unit="" slug_arg=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --fast|--ci|--secrets-only) mode=$1; shift ;;
+    --unit) [ $# -ge 2 ] || { echo "usage: check.sh [--fast|--ci|--secrets-only] [--unit <u> [--slug <s>]]" >&2; exit 64; }; unit=$2; shift 2 ;;
+    --slug) [ $# -ge 2 ] || { echo "usage: check.sh [--fast|--ci|--secrets-only] [--unit <u> [--slug <s>]]" >&2; exit 64; }; slug_arg=$2; shift 2 ;;
+    *) echo "usage: check.sh [--fast|--ci|--secrets-only] [--unit <u> [--slug <s>]]" >&2; exit 64 ;;
+  esac
+done
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$root" || exit 1
 cfg=.engineering/project.yaml
 fail=0
+cfail=0   # 1 when lint, typecheck, test or build failed in this run (the Builder counter)
 results=""
 
 note() { results="${results}$1"$'\n'; }
@@ -28,7 +41,7 @@ run_step() { # name
   c=$(get_cmd "$1")
   if [ -z "$c" ]; then note "SKIP  $1 (no command in $cfg)"; return; fi
   echo "==> $1: $c"
-  if bash -c "$c"; then note "PASS  $1: $c"; else note "FAIL  $1: $c"; fail=1; fi
+  if bash -c "$c"; then note "PASS  $1: $c"; else note "FAIL  $1: $c"; fail=1; cfail=1; fi
 }
 
 secret_scan() { # file holding diff text
@@ -59,6 +72,15 @@ fix_integrity() {
 branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || true)
 prefix=$(sed -n 's/^  branch_prefix: *"\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$cfg" 2>/dev/null | head -1); prefix=${prefix:-eng/}
 slug=""; case $branch in "$prefix"?*) slug=${branch#"$prefix"}; slug=${slug%%/*} ;; esac
+[ -n "$slug_arg" ] && slug=$slug_arg
+if [ -n "$unit" ]; then
+  case "$unit" in *[!A-Za-z0-9_-]*) echo "check.sh: unit id may use letters, digits, _ - only" >&2; exit 64 ;; esac
+  case "$mode" in --ci|--secrets-only) unit="" ;; esac   # these never count
+fi
+if [ -n "$unit" ]; then
+  [ -n "$slug" ] || { echo "check.sh: --unit needs the task slug: run on a ${prefix}<slug> branch or pass --slug <slug>" >&2; exit 64; }
+  [ -x .engineering/round.sh ] || { echo "check.sh: --unit needs .engineering/round.sh (not found or not executable)" >&2; exit 64; }
+fi
 gates() {
   if [ -z "$slug" ]; then note "SKIP  gates (not on a ${prefix}<task> branch)"; return; fi
   if ! grep -q '^  intent_approval: *human' "$cfg" 2>/dev/null; then note "SKIP  gates (gates.intent_approval is not human)"; return; fi
@@ -127,11 +149,14 @@ case "$mode" in
     run_step lint; run_step typecheck; run_step test
     working_tree; secret_scan "$tmp_diff"; env_files "$tmp_names"; fix_integrity
     gates; risk_classes "$(task_base)"; spec_options; prose; scope ;;
-  *) echo "usage: check.sh [--fast|--ci|--secrets-only]" >&2; exit 64 ;;
 esac
 
 echo
 echo "---- eng check summary ($mode) ----"
 printf '%s' "$results"
 if [ $fail -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; fi
+if [ -n "$unit" ] && [ $cfail -eq 1 ]; then # report this failed attempt to the Builder counter, once
+  .engineering/round.sh "$slug" --unit "$unit" --check-fail; rc=$?
+  case $rc in 3|4) exit $rc ;; esac
+fi
 exit $fail

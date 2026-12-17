@@ -3,6 +3,7 @@
 # (never .engineering/state, which is gitignored) and fails when a round was skipped or the code moved after the PASS.
 # Usage: .engineering/ci-rounds.sh [--ci]
 # Env:   ENG_BRANCH  the PR branch (default: the checked-out branch); only <branch_prefix><slug> branches are checked
+#        ENG_BASE    the PR base (R6 walks ENG_BASE..head)
 #        ENG_HEAD    the PR head commit (default HEAD; in a pull_request run HEAD is a merge commit, so CI passes the real head)
 # Rules (run.log columns: ts node from to status round sha artifact note unit; unit missing = main):
 #   R1  every VERIFY ISSUES of a unit is followed by a ROUND, REPLAN start or ESCALATE line of that unit before its next VERIFY or BUILD line
@@ -12,6 +13,13 @@
 #   R4  the last VERIFY line of the log is PASS and no unit's last VERIFY line is ISSUES or BLOCKED
 #   R5  X = sha of the last VERIFY PASS: it resolves, is an ancestor of the head, and every file changed from X to the head is
 #       under .engineering/work/<slug>/ (committing the run log moves the head, so the exact head SHA is not required)
+#   R7  the Builder's CHECK lines per unit are numbered c=1..n, restarting after each BUILD brief line of that unit (and after its REPLAN
+#       done/reset); at most caps.max_check_fail_rounds (default 3) per attempt (overflow is a REPLAN start or ESCALATE line, never a
+#       CHECK line); at most caps.max_total_check_fails (default 9) CHECK lines in the task
+#   R6  append-only history: for every commit C in ENG_BASE..head (merged-in commits included) and EVERY parent P of C, if the run log
+#       exists in P it exists in C and its first lines (all of P's file) are byte-identical; only appended lines are allowed
+#       (reads git objects, no checkout; ENG_BASE defaults to origin/main, then main, then master)
+#       Not detectable: a log edited and committed only once (delete before the first commit), amend or rebase before the push.
 # Exit 0 prints "ci-rounds: ok"; any failed rule exits 1 and prints the rule and the log line.
 set -u
 case "${1:-}" in ""|--ci) ;; *) echo "usage: ci-rounds.sh [--ci]" >&2; exit 64 ;; esac
@@ -28,9 +36,9 @@ log=.engineering/work/$slug/run.log
 if [ ! -f "$log" ]; then
   echo "ci-rounds: FAIL no run log: $log is missing on branch $branch (every task branch commits its run log)" >&2; exit 1
 fi
-max_fix=$(cap max_fix_rounds 2); max_after=$(cap max_fix_rounds_after_replan 1); max_total=$(cap max_total_fix_rounds 4)
+max_fix=$(cap max_fix_rounds 2); max_after=$(cap max_fix_rounds_after_replan 1); max_total=$(cap max_total_fix_rounds 4); max_check=$(cap max_check_fail_rounds 3); max_total_check=$(cap max_total_check_fails 9)
 
-out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" '
+out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" -v mc="$max_check" -v mtc="$max_total_check" '
   function fail(rule, u, msg, l) { printf "ci-rounds: FAIL %s (unit %s): %s\n    %s\n", rule, u, msg, l; bad = 1 }
   /^#/ || $1 == "ts" { next }
   {
@@ -52,9 +60,17 @@ out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" '
       expn[u]++; cnt[u]++; tot++
       if (cnt[u] > mf + ma) fail("R2", u, "more than " (mf + ma) " ROUND lines for one unit (max_fix_rounds " mf " + max_fix_rounds_after_replan " ma ")", l)
       if (tot > mt) fail("R2", u, "more than " mt " ROUND lines in the task (max_total_fix_rounds)", l)
+    } else if (node == "CHECK") {
+      c = -1; if (match($9, /(^| )c=[0-9]+/)) { cc = substr($9, RSTART, RLENGTH); sub(/^.*c=/, "", cc); c = cc + 0 }
+      if (!(u in expc)) expc[u] = 1
+      if (c != expc[u]) fail("R7", u, "CHECK is numbered " c ", expected " expc[u], l)
+      expc[u]++; ccnt[u]++; ctot++
+      if (ccnt[u] > mc) fail("R7", u, "more than " mc " CHECK lines in one BUILD attempt (max_check_fail_rounds); the overflow must be a REPLAN start or ESCALATE", l)
+      if (ctot > mtc) fail("R7", u, "more than " mtc " CHECK lines in the task (max_total_check_fails)", l)
+    } else if (node == "BRIEF" && $9 == "BUILD") { expc[u] = 1; ccnt[u] = 0
     } else if (node == "REPLAN" && st == "start") { pend[u] = ""
     } else if (node == "ESCALATE") { pend[u] = ""
-    } else if (node == "REPLAN" && st == "done") { expn[u] = 1 }
+    } else if (node == "REPLAN" && (st == "done" || st == "reset")) { expn[u] = 1; expc[u] = 1; ccnt[u] = 0 }
   }
   END {
     for (u in pend) if (pend[u] != "") fail("R1", u, "VERIFY ISSUES has no ROUND, REPLAN start or ESCALATE line after it", pend[u])
@@ -80,6 +96,29 @@ else
     echo "ci-rounds: FAIL R5: files changed after the VERIFY PASS at $x; re-verify the new head (only .engineering/work/$slug/ may change after the PASS):" >&2
     printf '%s\n' "$changed" | head -10 | sed 's/^/    /' >&2; fail=1
   fi
+fi
+# R6: the run log only ever grows, commit by commit and parent by parent
+base=${ENG_BASE:-}
+if [ -z "$base" ]; then for b in origin/main main origin/master master; do git rev-parse -q --verify "$b^{commit}" >/dev/null 2>&1 && { base=$b; break; }; done; fi
+if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1; then
+  echo "ci-rounds: FAIL R6: cannot resolve the base (${ENG_BASE:-no origin/main, main or master}); check out with fetch-depth 0 and pass ENG_BASE" >&2; fail=1
+else
+  t6=$(mktemp -d); trap 'rm -rf "$t6"' EXIT
+  for c in $(git rev-list "$base..$head" 2>/dev/null); do
+    for p in $(git rev-list --parents -n 1 "$c" | cut -d' ' -f2-); do
+      git cat-file -e "$p:$log" 2>/dev/null || continue
+      if ! git cat-file -e "$c:$log" 2>/dev/null; then
+        echo "ci-rounds: FAIL R6: commit $c deletes $log, which exists in its parent $p (the run log is append-only)" >&2; fail=1; continue
+      fi
+      git show "$p:$log" > "$t6/p"; git show "$c:$log" > "$t6/c"
+      psize=$(wc -c < "$t6/p" | tr -d ' ')
+      if ! cmp -s -n "$psize" "$t6/p" "$t6/c" || [ "$(wc -c < "$t6/c" | tr -d ' ')" -lt "$psize" ]; then
+        line=$(cmp -n "$psize" "$t6/p" "$t6/c" 2>&1 | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p' | head -1)
+        [ -n "$line" ] || line=$(( $(wc -l < "$t6/c" | tr -d ' ') + 1 ))
+        echo "ci-rounds: FAIL R6: commit $c changed the run log of its parent $p; first changed line $line of $log (only appended lines are allowed)" >&2; fail=1
+      fi
+    done
+  done
 fi
 [ $fail -eq 0 ] || exit 1
 echo "ci-rounds: ok ($slug)"

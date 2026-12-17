@@ -10,6 +10,22 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 - `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
 - Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
 
+## 0.7.3 (17 Dec 2026)
+
+Part A: append-only run log in CI
+- `scripts/ci-rounds.sh` rule R6: for every commit in `ENG_BASE..head` (merged-in commits included) and every parent of it, if the parent has `.engineering/work/<slug>/run.log` the commit must have it and start with the parent's exact bytes; only appended lines pass. The failure names the commit, the parent and the first changed line. Before, only the final log was read, so deleting a `VERIFY ISSUES` line together with its `ROUND` line in a later commit left a consistent log and a green check.
+- Reads git objects only (no checkout). `ENG_BASE` defaults to origin/main, then main, then master; an unresolvable base fails. The workflow template already uses `fetch-depth: 0`.
+- Known limits: a log edited before the first commit that contains it, an amend, or a rebase before the push cannot be seen; ci-rounds proves the log is consistent, not that the Verifier ran the checks. Existing projects need the updated `ci-rounds.sh` (re-onboard or copy it).
+
+Part B: a separate Builder counter for `check.sh` failures, with consequences
+- `check.sh --unit <u>` (slug from the `eng/<slug>` branch, or `--slug`): a failing lint, typecheck, test or build stage calls `round.sh <slug> --unit <u> --check-fail`. Each failure is counted per unit (state key `checks`), logged as `CHECK fail` with note `unit=<u> c=<n>` and the script exits 1. Cap `caps.max_check_fail_rounds`, default 3 (the Lead's default) per BUILD attempt; the 4th failure is REPLAN (exit 4, shares `max_replans`), and after the re-plan the next overflow is ESCALATE (exit 3). `caps.max_total_check_fails`, default 9 per task, also exits 3. The counter is separate from `max_fix_rounds` / `max_total_fix_rounds`.
+- Secrets, gates, scope and the other stages never count, nor do `--ci` and `--secrets-only`; one `check.sh` run counts as one failure however many stages fail. Without `--unit` the script behaves as before. `--unit` needs a slug (exit 64 otherwise).
+- A BUILD brief (`runlog.sh brief --node BUILD --unit <u>`) resets the unit's check counter and is refused while the unit is REPLAN-pending or escalated (also when caused by check failures). CHECK lines are written only by `round.sh`: a hand-written one is refused (exit 64) and the guard blocks `runlog.sh add ... CHECK` and `round.sh --check-reset`. `resume`, `state` (`check_fails:`), `next_step` and briefs show the counter.
+- `round.sh --reset` (human) now also logs `REPLAN reset` for the unit, so the BUILD gate and CI can see the restart.
+- CI rule R7: the unit's CHECK lines are numbered `c=1..n`, restarting after each BUILD brief line of that unit and after REPLAN done/reset; at most the per-attempt cap, and at most the per-task cap in total.
+- Roles/docs: `builder.md` step 4 now runs `check.sh --unit <u>`, says the Builder counter is separate and that it never calls `round.sh` by hand or writes CHECK/ROUND lines; Lead, build/verify stages, AGENTS.md, brief template and ARCHITECTURE aligned. Prose tests that pinned "the Builder does not count" were replaced.
+- Known limits: the counter only sees what `check.sh --unit` reports; a Builder who runs the project commands directly, or runs `check.sh` without `--unit`, is not counted, and a Builder that stops reporting is not detected. A BUILD brief reset happens before the brief is written, so a brief refused later for length still resets the counter. After a human `--reset`, R2 still counts every ROUND line of the unit and task against the caps. Existing projects need the updated scripts and `ci-rounds.sh` (re-onboard or copy them); upgrading old projects is not part of this release.
+
 ## 0.7.2 (17 Dec 2026)
 
 Fix-round hardening: skipping the round counter is now refused by scripts, the guard and CI, and only a Verifier ISSUES counts a round.
