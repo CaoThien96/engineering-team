@@ -13,6 +13,9 @@
 #   R4  the last VERIFY line of the log is PASS and no unit's last VERIFY line is ISSUES or BLOCKED
 #   R5  X = sha of the last VERIFY PASS: it resolves, is an ancestor of the head, and every file changed from X to the head is
 #       under .engineering/work/<slug>/ (committing the run log moves the head, so the exact head SHA is not required)
+#   R7  the Builder's CHECK lines per unit are numbered c=1..n, restarting after each BUILD brief line of that unit (and after its REPLAN
+#       done/reset); at most caps.max_check_fail_rounds (default 3) per attempt (overflow is a REPLAN start or ESCALATE line, never a
+#       CHECK line); at most caps.max_total_check_fails (default 9) CHECK lines in the task
 #   R6  append-only history: for every commit C in ENG_BASE..head (merged-in commits included) and EVERY parent P of C, if the run log
 #       exists in P it exists in C and its first lines (all of P's file) are byte-identical; only appended lines are allowed
 #       (reads git objects, no checkout; ENG_BASE defaults to origin/main, then main, then master)
@@ -33,9 +36,9 @@ log=.engineering/work/$slug/run.log
 if [ ! -f "$log" ]; then
   echo "ci-rounds: FAIL no run log: $log is missing on branch $branch (every task branch commits its run log)" >&2; exit 1
 fi
-max_fix=$(cap max_fix_rounds 2); max_after=$(cap max_fix_rounds_after_replan 1); max_total=$(cap max_total_fix_rounds 4)
+max_fix=$(cap max_fix_rounds 2); max_after=$(cap max_fix_rounds_after_replan 1); max_total=$(cap max_total_fix_rounds 4); max_check=$(cap max_check_fail_rounds 3); max_total_check=$(cap max_total_check_fails 9)
 
-out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" '
+out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" -v mc="$max_check" -v mtc="$max_total_check" '
   function fail(rule, u, msg, l) { printf "ci-rounds: FAIL %s (unit %s): %s\n    %s\n", rule, u, msg, l; bad = 1 }
   /^#/ || $1 == "ts" { next }
   {
@@ -57,9 +60,17 @@ out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" '
       expn[u]++; cnt[u]++; tot++
       if (cnt[u] > mf + ma) fail("R2", u, "more than " (mf + ma) " ROUND lines for one unit (max_fix_rounds " mf " + max_fix_rounds_after_replan " ma ")", l)
       if (tot > mt) fail("R2", u, "more than " mt " ROUND lines in the task (max_total_fix_rounds)", l)
+    } else if (node == "CHECK") {
+      c = -1; if (match($9, /(^| )c=[0-9]+/)) { cc = substr($9, RSTART, RLENGTH); sub(/^.*c=/, "", cc); c = cc + 0 }
+      if (!(u in expc)) expc[u] = 1
+      if (c != expc[u]) fail("R7", u, "CHECK is numbered " c ", expected " expc[u], l)
+      expc[u]++; ccnt[u]++; ctot++
+      if (ccnt[u] > mc) fail("R7", u, "more than " mc " CHECK lines in one BUILD attempt (max_check_fail_rounds); the overflow must be a REPLAN start or ESCALATE", l)
+      if (ctot > mtc) fail("R7", u, "more than " mtc " CHECK lines in the task (max_total_check_fails)", l)
+    } else if (node == "BRIEF" && $9 == "BUILD") { expc[u] = 1; ccnt[u] = 0
     } else if (node == "REPLAN" && st == "start") { pend[u] = ""
     } else if (node == "ESCALATE") { pend[u] = ""
-    } else if (node == "REPLAN" && st == "done") { expn[u] = 1 }
+    } else if (node == "REPLAN" && (st == "done" || st == "reset")) { expn[u] = 1; expc[u] = 1; ccnt[u] = 0 }
   }
   END {
     for (u in pend) if (pend[u] != "") fail("R1", u, "VERIFY ISSUES has no ROUND, REPLAN start or ESCALATE line after it", pend[u])

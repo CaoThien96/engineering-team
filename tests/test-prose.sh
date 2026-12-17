@@ -34,7 +34,10 @@ t "no five-role wording outside the changelog" sh -c "! grep -rniE 'five[- ]role
 t "check.sh warns on a long AGENTS.md" grep -q 'max_agents_md_lines' "$kit/scripts/check.sh"
 # fix-round prose (v0.7.2): the Builder never counts, the Lead records ISSUES in one step per unit
 t "builder.md has no line telling the Builder to run round.sh" sh -c "! grep 'round\.sh' '$kit/roles/builder.md' | grep -vi 'never'"
-t "builder.md says fix inside the same attempt" grep -q 'inside the same attempt' "$kit/roles/builder.md"
+t "builder.md names check.sh --unit" grep -q 'check.sh --unit' "$kit/roles/builder.md"
+t "builder.md says never call round.sh by hand" grep -q 'Never call .round.sh. by hand' "$kit/roles/builder.md"
+t "builder.md says the Builder counter is separate" grep -q 'separate from the Verifier fix rounds' "$kit/roles/builder.md"
+t "builder.md says never write CHECK or ROUND lines" grep -q 'never write CHECK, ROUND, REPLAN or ESCALATE lines' "$kit/roles/builder.md"
 t "builder.md says stop with BLOCKED on REPLAN or ESCALATE" grep -q 'REPLAN or ESCALATE, stop and report BLOCKED' "$kit/roles/builder.md"
 t "lead.md records ISSUES with VERIFY ISSUES --unit" grep -q 'VERIFY ISSUES --unit' "$kit/roles/lead.md"
 t "verify stage records ISSUES with VERIFY ISSUES --unit" grep -q 'VERIFY ISSUES --unit' "$kit/skills/eng-orchestrate/stages/verify.md"

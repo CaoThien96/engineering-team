@@ -33,7 +33,7 @@ t "verifier has two passes" sh -c "grep -q 'Pass 1' '$kit/roles/verifier.md' && 
 t "verifier caps nits at five" has "$kit/roles/verifier.md" 'five'
 t "release-ops never merges" has "$kit/roles/release-ops.md" 'never merge'
 t "release-ops writes merge danger" has "$kit/roles/release-ops.md" 'Merge danger'
-t "builder never calls round.sh (only a Verifier ISSUES counts)" has "$kit/roles/builder.md" 'never call `round.sh`'
+t "builder never calls round.sh by hand (check.sh --unit counts for it)" has "$kit/roles/builder.md" 'Never call `round.sh` by hand'
 t "builder reads the brief's Unit and Rounds lines" bash -c "grep -q 'Unit:' '$kit/roles/builder.md' && grep -q 'Rounds:' '$kit/roles/builder.md'"
 
 # re-onboard removes stale generated role files, keeps user files
