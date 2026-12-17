@@ -12,14 +12,13 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 
 ## 0.7.2 (17 Dec 2026)
 
-- Kit hardening: round.sh --unit <id> for per-unit round counting under .engineering/state/<slug>.<unit>.rounds
-- Counter only increments after VERIFY ISSUES, not Builder check.sh failures
-- Added replan_pending, after_replan, and escalated phase handling
-- CI gate: eng-checks.yml reads run.log of PR branch, fails if VERIFY ISSUES has no ROUND after or VERIFY PASS not at last code SHA
-- runlog.sh brief --node BUILD refuses when latest VERIFY line is ISSUES with no ROUND line after
-- runlog.sh add <slug> VERIFY ISSUES --unit <id> calls round.sh, ISSUES and round increment inseparable
-- round.sh: bad slug validation, replan_pending exit 4, after_replan limit max_fix_rounds_after_replan, escalated exit 3
-- Per-task caps from project.yaml: max_fix_rounds=4 (default), max_fix_rounds_after_replan=1 (default), max_replans=1 (default)
+Round hardening, part 1 of 4 (`round.sh` only; later parts are not done yet)
+
+- `round.sh <slug> --unit <id>` counts fix rounds per unit in `.engineering/state/<slug>.<unit>.rounds`. REPLAN/ESCALATE phase, replan count and plan hash are per unit, so one unit's REPLAN does not block another. Without `--unit` the old `<slug>.rounds` file is used (bare-number v0.3 files still read).
+- Per-task total cap: `caps.max_total_fix_rounds` in `project.yaml` (default 4), summed over all units of the slug. The fix that would exceed it exits 3 (ESCALATE).
+- Every exit 0 appends a `ROUND` run-log line with `unit=<id> n=<n>` in the note; `ROUND` added to the `runlog.sh` node list. REPLAN start/done and ESCALATE log lines now carry the unit.
+- Exit codes unchanged: 0 fix, 4 REPLAN, 3 ESCALATE, 5 plan unchanged, 64 bad usage. `--reset` without `--unit` clears every unit of the slug (human only).
+- Not done yet: runlog.sh unit column and BUILD brief refusal, Builder retry-counting removal, `ci-rounds.sh` CI gate.
 
 ## 0.7.1 (14 Dec 2026)
 

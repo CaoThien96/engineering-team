@@ -15,14 +15,14 @@
 #   runlog.sh agents [--since DATE]    per agent: rework rounds, first-pass rate, revert rate; flags who often gets it wrong
 #   runlog.sh catchup [--since TS]     morning summary after unattended runs: what moved, what needs the human
 # INTAKE: eng-ba logs `INTAKE done --from eng-ba --to eng-lead` when intent.md is ready; the skip path logs `INTAKE skipped --from human --to eng-lead --note "<why>"`.
-NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
+# NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
 # Briefs longer than caps.max_brief_chars (default 2000, about 500 tokens) are refused: pass paths, not text.
 # VERIFY status: PASS | ISSUES | BLOCKED. VERIFY PASS needs --artifact: the runtime evidence report (a file).
 # MERGE status: human | auto.
 set -u
 root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cfg="$root/.engineering/project.yaml"
-nodes=" INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET "
+nodes=" INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET "
 die() { echo "runlog.sh: $*" >&2; exit 64; }
 slug_ok() { case "$1" in ""|*[!A-Za-z0-9._-]*) die "task slug may use letters, digits, . _ - only";; esac; }
 clean() { printf '%s' "$1" | tr '\t\n\r' '   '; }
