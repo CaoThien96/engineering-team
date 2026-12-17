@@ -7,7 +7,7 @@
 #   --owner        your GitHub login: writes .github/CODEOWNERS (* @LOGIN) if missing, and github_owner
 #   --force        rewrite .engineering/project.yaml from fresh detection
 #   --no-git-hook  do not install the .git/hooks/pre-commit secret scan
-#   --no-ci        do not install .github/workflows/eng-checks.yml (installed by default; kept if present)
+#   --no-ci        do not install .github/workflows/eng-checks.yml (installed by default; re-onboard inserts Fix-round proof if missing)
 #   --print        only detect and print the project.yaml it would write
 #   --prune-registry  drop registry entries under /tmp/ and duplicate paths, then exit
 #                     (with a repo path too: prune first, then onboard that repo)
@@ -213,10 +213,33 @@ merge_json "$repo/.cursor/hooks.json" "$kit/hooks/cursor-hooks.json" '.hooks.bef
 merge_json "$repo/.claude/settings.json" "$kit/hooks/claude-settings.json" '.hooks.PreToolUse'
 
 # ---- GitHub: CI workflow (the required eng-checks status) and CODEOWNERS ----
+# Insert Fix-round proof into an existing eng-checks.yml that lacks it (after Project checks
+# or the last check.sh run). Do not rewrite the whole file. Agents still cannot edit workflows.
+insert_fix_round_proof() { # file: exit 0 inserted, 1 no placement, 2 already has the step
+  f=$1
+  grep -q 'name: Fix-round proof' "$f" && return 2
+  stepf=$(mktemp)
+  awk '/name: Fix-round proof/{p=1} p{print} p && /ci-rounds\.sh --ci/{exit}' "$kit/templates/ci/eng-checks.yml" > "$stepf"
+  [ -s "$stepf" ] || { rm -f "$stepf"; return 1; }
+  irc=0; python3 "$kit/scripts/insert-fix-round-proof.py" "$f" "$stepf" || irc=$?
+  rm -f "$stepf"
+  return "$irc"
+}
+
 W="$repo/.github/workflows/eng-checks.yml"
 if [ $ci -eq 0 ]; then log skipped ".github/workflows/eng-checks.yml (--no-ci)"
 elif [ -f "$W" ] && ! { head -1 "$W" | grep -q '^# Written by eng-new' && grep -q 'Add your stack.s setup step' "$W" && ! grep -qE '^  eng-checks:|^    name: eng-checks' "$W"; }; then
-  log kept ".github/workflows/eng-checks.yml"
+  if grep -q 'name: Fix-round proof' "$W"; then
+    log kept ".github/workflows/eng-checks.yml"
+  else
+    irc=0; insert_fix_round_proof "$W" || irc=$?
+    case $irc in
+      0) log updated ".github/workflows/eng-checks.yml (added Fix-round proof)" ;;
+      2) log kept ".github/workflows/eng-checks.yml" ;;
+      *) log kept ".github/workflows/eng-checks.yml"
+         log NOTE "the workflow has no Project checks / check.sh step; add the Fix-round proof step from templates/ci/eng-checks.yml by hand (placement was not invented)" ;;
+    esac
+  fi
   grep -qE '^  eng-checks:|^    name: eng-checks' "$W" || log NOTE "the workflow has no job named eng-checks; branch protection requires that status, so rename the job (name: eng-checks) or pass --check-name to eng-github"
 else
   [ -f "$W" ] && upgraded=1 || upgraded=0
@@ -243,6 +266,20 @@ else
   if [ "$upgraded" -eq 1 ]; then log updated ".github/workflows/eng-checks.yml (unedited pre-0.5 kit file: job now reports eng-checks, runs on main too)"
   else log wrote ".github/workflows/eng-checks.yml (required status check eng-checks; nothing pushed)"; fi
 fi
+
+# ---- kit-upgrade baseline on existing run logs (append-only; never rewrite old rows) ----
+ver=$(tr -d '[:space:]' < "$kit/VERSION" 2>/dev/null || echo 0.7.4)
+ts=$(date -Iseconds 2>/dev/null || date +%Y-%m-%dT%H:%M:%S%z)
+marked=0
+for logf in "$repo"/.engineering/work/*/run.log; do
+  [ -f "$logf" ] || continue
+  grep -q '^# kit-upgrade' "$logf" && continue
+  printf '# kit-upgrade %s\tbaseline\t%s\trounds before this line are not judged by ci-rounds R1-R5/R7\n' "$ver" "$ts" >> "$logf"
+  marked=$((marked + 1))
+done
+if [ "$marked" -gt 0 ]; then log updated "$marked run.log file(s) (appended kit-upgrade $ver baseline)"
+else log kept "run.log baselines (none needed)"; fi
+
 CO="$repo/.github/CODEOWNERS"
 if [ -f "$CO" ]; then log kept ".github/CODEOWNERS"
 elif [ -n "$owner" ]; then mkdir -p "$repo/.github"; printf '# Every change needs a review from the owner. Agents never edit this file.\n* @%s\n' "$owner" > "$CO"; log wrote ".github/CODEOWNERS (* @$owner)"

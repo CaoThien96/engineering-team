@@ -20,6 +20,11 @@
 #       exists in P it exists in C and its first lines (all of P's file) are byte-identical; only appended lines are allowed
 #       (reads git objects, no checkout; ENG_BASE defaults to origin/main, then main, then master)
 #       Not detectable: a log edited and committed only once (delete before the first commit), amend or rebase before the push.
+#   Baseline (kit-upgrade): a `# kit-upgrade` comment line marks where judging starts. For R1, R2, R3, R4, R5 and R7, every data
+#       row before the last `# kit-upgrade` line in the file is ignored (numbering and caps restart after it). With no marker,
+#       the whole file is judged (un-upgraded checkouts). For R6, a commit C is checked only when C's log contains a
+#       `# kit-upgrade` line or a parent already has the marker; commits whose log in C and all parents has no marker are
+#       skipped with no failure (pre-upgrade history). Once the marker exists, R6 still requires append-only including keeping it.
 # Exit 0 prints "ci-rounds: ok"; any failed rule exits 1 and prints the rule and the log line.
 set -u
 case "${1:-}" in ""|--ci) ;; *) echo "usage: ci-rounds.sh [--ci]" >&2; exit 64 ;; esac
@@ -38,8 +43,12 @@ if [ ! -f "$log" ]; then
 fi
 max_fix=$(cap max_fix_rounds 2); max_after=$(cap max_fix_rounds_after_replan 1); max_total=$(cap max_total_fix_rounds 4); max_check=$(cap max_check_fail_rounds 3); max_total_check=$(cap max_total_check_fails 9)
 
-out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" -v mc="$max_check" -v mtc="$max_total_check" '
+# Last kit-upgrade baseline line (0 = none: judge the whole file for R1-R5/R7)
+bl=$(grep -n '^# kit-upgrade' "$log" 2>/dev/null | tail -1 | cut -d: -f1 || true); bl=${bl:-0}
+
+out=$(awk -F'\t' -v mf="$max_fix" -v ma="$max_after" -v mt="$max_total" -v mc="$max_check" -v mtc="$max_total_check" -v bl="$bl" '
   function fail(rule, u, msg, l) { printf "ci-rounds: FAIL %s (unit %s): %s\n    %s\n", rule, u, msg, l; bad = 1 }
+  NR <= bl { next }
   /^#/ || $1 == "ts" { next }
   {
     l = $0; gsub(/\t/, " | ", l); l = "run.log line " NR ": " l
@@ -104,7 +113,20 @@ if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&
   echo "ci-rounds: FAIL R6: cannot resolve the base (${ENG_BASE:-no origin/main, main or master}); check out with fetch-depth 0 and pass ENG_BASE" >&2; fail=1
 else
   t6=$(mktemp -d); trap 'rm -rf "$t6"' EXIT
+  has_marker() { grep -q '^# kit-upgrade' "$1" 2>/dev/null; }
   for c in $(git rev-list "$base..$head" 2>/dev/null); do
+    # Skip pre-upgrade history: only enforce when C or a parent already carries the kit-upgrade marker
+    marked=0
+    if git cat-file -e "$c:$log" 2>/dev/null; then
+      git show "$c:$log" > "$t6/c" 2>/dev/null && has_marker "$t6/c" && marked=1
+    fi
+    if [ $marked -eq 0 ]; then
+      for p in $(git rev-list --parents -n 1 "$c" | cut -d' ' -f2-); do
+        git cat-file -e "$p:$log" 2>/dev/null || continue
+        git show "$p:$log" > "$t6/p" 2>/dev/null && has_marker "$t6/p" && { marked=1; break; }
+      done
+    fi
+    [ $marked -eq 1 ] || continue
     for p in $(git rev-list --parents -n 1 "$c" | cut -d' ' -f2-); do
       git cat-file -e "$p:$log" 2>/dev/null || continue
       if ! git cat-file -e "$c:$log" 2>/dev/null; then
