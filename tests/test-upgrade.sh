@@ -47,6 +47,28 @@ t "second onboard keeps the workflow (no-op for the step)" grep -q 'kept .*eng-c
 t "second onboard does not duplicate Fix-round proof" test "$(grep -c 'name: Fix-round proof' "$r/.github/workflows/eng-checks.yml")" -eq 1
 t "second onboard leaves the file byte-identical" cmp -s "$tmp/wf-after.yml" "$r/.github/workflows/eng-checks.yml"
 
+# --- workflow with no trailing newline: insert must not glue onto the last line ---
+r0=$tmp/nonewline; mkdir -p "$r0"
+printf '%s' 'name: eng-checks
+on: [pull_request]
+jobs:
+  eng-checks:
+    name: eng-checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Project checks
+        env:
+          ENG_BASE: ${{ github.event.pull_request.base.sha || '\''origin/main'\'' }}
+        run: .engineering/check.sh --ci' > "$r0/w.yml"
+stepf=$tmp/step.yml
+awk '/name: Fix-round proof/{p=1} p{print} p && /ci-rounds\.sh --ci/{exit}' "$kit/templates/ci/eng-checks.yml" > "$stepf"
+python3 "$kit/scripts/insert-fix-round-proof.py" "$r0/w.yml" "$stepf"; t "no-newline insert exits 0" test $? -eq 0
+t "no-newline: Project checks stays on its own line" bash -c "grep -n 'name: Project checks' '$r0/w.yml' | grep -qv 'Fix-round'"
+t "no-newline: Fix-round proof is on a separate line" bash -c "grep -n 'name: Fix-round proof' '$r0/w.yml' | grep -qv 'check.sh'"
+t "no-newline: check.sh run line is not glued to Fix-round" bash -c "! grep -E 'check\.sh --ci[[:space:]]+- name: Fix-round' '$r0/w.yml'"
+t "no-newline: Project checks and Fix-round are on distinct lines" bash -c "pc=\$(grep -n 'name: Project checks' '$r0/w.yml' | head -1 | cut -d: -f1); fr=\$(grep -n 'name: Fix-round proof' '$r0/w.yml' | head -1 | cut -d: -f1); test -n \"\$pc\" && test -n \"\$fr\" && test \"\$fr\" -gt \"\$pc\""
+t "no-newline: file parses as YAML when PyYAML is available" bash -c "python3 -c 'import yaml; yaml.safe_load(open(\"$r0/w.yml\"))' 2>/dev/null || python3 -c 'import re; t=open(\"$r0/w.yml\").read(); assert re.search(r\"check\\.sh --ci\\n\\s+- name: Fix-round\", t)'"
+
 # --- workflow with no check.sh step: NOTE, unchanged ---
 r2=$tmp/nocheck; mkdir -p "$r2/.github/workflows"; git -C "$r2" init -q -b main
 printf '{"name":"app"}\n' > "$r2/package.json"

@@ -44,6 +44,8 @@ def main():
             insert_at = end_of_step(lines, last)
     if insert_at is None:
         return 1
+    if insert_at > 0 and not lines[insert_at - 1].endswith("\n"):
+        lines[insert_at - 1] += "\n"
     lines.insert(insert_at, step)
     open(path, "w").write("".join(lines))
     return 0
