@@ -15,7 +15,7 @@ These rules apply to every agent in this team, in every project. Project facts (
 Eng BA (intake: clarifies the request with the human into a short `intent.md`; no design; small, clear requests skip it) -> Eng Lead (graph, approval PRs, restatement, briefs, run log) -> Eng Architect (spec with options and risk classes, plan, simplify review, re-plan, LEARN) -> Eng Builder (code; applies simplify.md when it did not write the code) -> Eng Verifier (prove with runtime evidence, then review) -> Eng Release & Ops (PR, CI, merge only above L0, watch, incidents, reverts). Start a task with `/eng-orchestrate`.
 
 ## Hard limits
-- Fix rounds are counted by `.engineering/round.sh <task>`: 2 rounds, then REPLAN (the architect attacks the premise and rewrites the plan), 1 more round, then ESCALATE to the human. Obey its exit code.
+- Fix rounds are counted per unit, only after a Verifier ISSUES (`runlog.sh add <task> VERIFY ISSUES --unit <u>` runs `round.sh`): 2 rounds, then REPLAN (the architect attacks the premise and rewrites the plan), 1 more round, then ESCALATE to the human; 4 in total per task. Obey its exit code. A Builder never counts.
 - No progress in 2 rounds (same failure, same diff) also means stop and report.
 - Never edit, skip or delete a test to make it pass during a fix. Fix the code.
 - A spec compares at least two real options for every material choice (store, pipeline, dependency, API shape, state model); `guard.py spec-options` enforces it. `runlog.sh agents` shows rework and revert rate per agent; log BUILD and VERIFY with `--from <agent>`.

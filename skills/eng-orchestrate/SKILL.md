@@ -38,4 +38,4 @@ Load only the file for the node you are entering. `.engineering/runlog.sh resume
 - **Model tier per role** (`models:` in project.yaml): fast for BA and Lead, strong for Architect and Verifier (Verifier in another family than the Builder), medium for Builder, script-first for Release & Ops.
 
 ## Caps
-Fix rounds `max_fix_rounds` (default 2), one re-plan, `max_fix_rounds_after_replan` (default 1), then ESCALATE. Wall time `max_minutes` (default 90). Counted by `round.sh`, never by you. Design notes: docs/ARCHITECTURE.md and docs/GITHUB.md in the kit.
+Fix rounds `max_fix_rounds` (default 2), one re-plan, `max_fix_rounds_after_replan` (default 1), then ESCALATE. Wall time `max_minutes` (default 90). Counted by `round.sh` per unit (total cap `max_total_fix_rounds`, default 4) through `runlog.sh add ... VERIFY ISSUES --unit`, never by you. Design notes: docs/ARCHITECTURE.md and docs/GITHUB.md in the kit.

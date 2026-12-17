@@ -38,7 +38,7 @@ Rule: a policy that must always hold needs a hook or a check behind it. A skill 
 Every loop has six exits:
 
 1. Success: a machine check passes (`check.sh`, a verify journey, a test). The agent saying "done" is not an exit.
-2. Budget: `max_fix_rounds` (default 2), `max_minutes` (default 90). Counted by `round.sh`, not by the agent.
+2. Budget: `max_fix_rounds` (default 2) per unit, `max_total_fix_rounds` (default 4) per task, `max_minutes` (default 90). Counted by `round.sh`, not by the agent, and only after a Verifier ISSUES.
 3. Re-plan: the 3rd failure means the plan is wrong, not the patch. `round.sh` exits 4 (REPLAN); the Architect attacks the premise and rewrites `plan.md`; `round.sh --replanned` refuses while plan.md is unchanged. After the re-plan, `max_fix_rounds_after_replan` (default 1) more round.
 4. Escalate: the next failure exits 3 (ESCALATE) and hands back to the human with the evidence, `decisions.tsv` and the run log.
 5. No progress: the same failure twice in a row stops the loop.
@@ -48,9 +48,17 @@ Why 2 rounds then one re-plan: Codacy reported that past about two self-correcti
 
 | Loop | Node | Done when | Cap |
 | --- | --- | --- | --- |
-| Build-fix | builder | `check.sh` PASS | 2 rounds |
+| Build-fix | builder | `check.sh` PASS | same attempt, not counted |
 | Verify-fix | verifier ISSUES, then a fresh builder | verifier PASS at the SHA | 2 rounds, then REPLAN, then 1 round, then ESCALATE |
 | Correct / LEARN | after a human correction or a finding tagged `repeat` | new check fails on the past mistake | one commit per class |
+
+### The three locks on the fix-round counter
+
+Skipping the counter must be impossible, not just discouraged:
+
+1. **Brief gate** (`runlog.sh brief --node BUILD --unit <u>`): refused while the unit's newest VERIFY is ISSUES with no ROUND (or `REPLAN done`) after it, which covers REPLAN pending and ESCALATE, and while the unit's previous BUILD brief has no VERIFY after it. `VERIFY ISSUES` itself runs `round.sh`; ROUND, REPLAN and ESCALATE lines are accepted only from `round.sh`.
+2. **CI proof** (`ci-rounds.sh --ci`, the "Fix-round proof" step of the `eng-checks` workflow, a required check): reads `.engineering/work/<slug>/run.log` of the PR branch and fails on a missing ROUND (R1), wrong numbering or over a cap (R2), a ROUND with no ISSUES (R3), a last VERIFY that is not PASS, per unit too (R4: log a PASS for every unit that ever had ISSUES), and any file outside `.engineering/work/<slug>/` changed after the last VERIFY PASS sha (R5). Thien installs the workflow step. Onboarding keeps an existing `.github/workflows/eng-checks.yml`, so a project onboarded earlier must add the "Fix-round proof" step by hand (copy it from `templates/ci/eng-checks.yml`) and get `ci-rounds.sh` by re-onboarding. A human `round.sh --reset` restarts n at 1 and trips R2; the human fixes the log by hand.
+3. **Guard blocks**: agents cannot run `round.sh --reset`, set `ENG_ROUND_SH`, run `runlog.sh add <slug> ROUND|REPLAN|ESCALATE`, or edit `round.sh`, `runlog.sh` and `ci-rounds.sh`. See `docs/GUARD.md`.
 
 ## 3. Graph: who hands what to whom
 
@@ -63,12 +71,12 @@ Why 2 rounds then one re-plan: Codacy reported that past about two self-correcti
    -> eng-lead: routes from the approved intent (briefs, run log, rounds)
    -> eng-architect: DESIGN spec.md (options compared, risk classes) -> plan.md
         any risk class or risk_tier high ----------------------[H2: spec-only PR merged (A), or eng-approve spec]
-   -> eng-builder x N on eng/<slug>: BUILD --loop--> check.sh   (round.sh counts)
+   -> eng-builder x N on eng/<slug>: BUILD --loop--> check.sh   (the Builder fixes in the same attempt; it never counts)
    -> eng-architect: SIMPLIFY review -> simplify.md (removal list) -> fresh eng-builder applies it
    -> eng-verifier (fresh, report-only): VERIFY
         pass 1: check.sh + verify-<app> on the real app at the SHA -> verify-report.md (evidence)
         pass 2: diff vs REVIEW.md / spec / plan, important | nit (max 5 nits), repeat tag -> LEARN
-        ISSUES -> fresh builder (round +1) ... 3rd fail -> REPLAN (architect) ... next fail -> ESCALATE
+        ISSUES (runlog.sh add VERIFY ISSUES --unit: round +1) -> fresh builder ... 3rd fail of a unit -> REPLAN (architect) ... next fail -> ESCALATE
    -> eng-release-ops: PR with pr.md evidence, watches eng-checks
    -> MERGE by autonomy level --------------------------------[L0 human on GitHub; L1-L3 guard checks facts; GitHub review always]
    -> CI + deploy pipeline ------------------------------------[HUMAN PRODUCTION DEPLOY at every level]

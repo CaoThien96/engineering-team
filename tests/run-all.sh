@@ -42,7 +42,7 @@ else echo "shellcheck: not installed, skipped"; fi
 "$here/test-detect.sh" || rc=1
 "$here/test-new.sh" || rc=1
 "$here/test-roles.sh" || rc=1
-for t in bypass gates rounds runlog tokens quality scope watch autonomy approval github prose; do "$here/test-$t.sh" || rc=1; done
+for t in bypass gates rounds ci-rounds runlog tokens quality scope watch autonomy approval github prose; do "$here/test-$t.sh" || rc=1; done
 for j in "$kit"/hooks/*.json; do
   jq -e . "$j" >/dev/null || { echo "bad json: $j"; rc=1; }
 done

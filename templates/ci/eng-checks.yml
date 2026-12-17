@@ -17,3 +17,9 @@ jobs:
         env:
           ENG_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: .engineering/check.sh --ci
+      - name: Fix-round proof
+        env:
+          ENG_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          ENG_BRANCH: ${{ github.head_ref || github.ref_name }}
+          ENG_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: .engineering/ci-rounds.sh --ci

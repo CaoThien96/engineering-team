@@ -10,6 +10,28 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 - `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
 - Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
 
+## 0.7.2 (17 Dec 2026)
+
+Fix-round hardening: skipping the round counter is now refused by scripts, the guard and CI, and only a Verifier ISSUES counts a round.
+
+What changed
+- `round.sh <slug> [--unit <id>]` counts per unit (state `.engineering/state/<slug>.<unit>.rounds`; without `--unit` the unit is `main` and the legacy `<slug>.rounds` file, bare-number v0.3 files still read). REPLAN/ESCALATE phase, replan count and plan hash are per unit, so one unit's REPLAN does not block another. Exit codes unchanged: 0 fix, 4 REPLAN, 3 ESCALATE, 5 plan unchanged, 64 bad usage; `--reset` is human only and without `--unit` clears every unit of the slug.
+- Per-task total cap `caps.max_total_fix_rounds` (default 4) summed over all units: the fix that would exceed it exits 3.
+- `run.log` has a 10th column `unit` after `note` (default `main`); old 9-column logs stay readable and are never rewritten. `ROUND` is a new node; every exit 0 of round.sh appends `ROUND` with `unit=<id> n=<n>`; REPLAN start/done and ESCALATE lines carry the unit.
+- `runlog.sh add <slug> VERIFY ISSUES [--unit <id>]` (unit `main` when omitted) writes the line, then runs `round.sh` and exits with its code. It is refused before logging if `.engineering/round.sh` is missing. VERIFY PASS and BLOCKED do not count.
+- `ROUND`, `REPLAN` and `ESCALATE` lines are accepted by `runlog.sh add` only from `round.sh` (`ENG_ROUND_SH=1`); a hand-written one exits 64. The guard denies agent commands that name `ENG_ROUND_SH` or run `runlog.sh add <slug> ROUND|REPLAN|ESCALATE`, and protects `.engineering/ci-rounds.sh`.
+- `runlog.sh brief --node BUILD` requires `--unit` and is refused (non-zero, no file, no BRIEF line) while the unit's newest VERIFY is ISSUES with no later ROUND or `REPLAN done`, or while its previous BUILD brief has no VERIFY after it. Briefs record `Unit:` and the unit's round status. `resume`, `state` and next-step show the unit; ROUND lines count as bookkeeping there.
+- New `scripts/ci-rounds.sh` and a "Fix-round proof" step in `templates/ci/eng-checks.yml` (env `ENG_BASE`, `ENG_BRANCH`, `ENG_HEAD`). On `<branch_prefix><slug>` branches it reads `.engineering/work/<slug>/run.log` (never `state/`) and fails on R1 an ISSUES without ROUND/REPLAN start/ESCALATE, R2 wrong ROUND numbering (restarting after the unit's REPLAN done) or over `max_fix_rounds + max_fix_rounds_after_replan` per unit or `max_total_fix_rounds` per task, R3 a ROUND without an unanswered ISSUES, R4 a last VERIFY (global or per unit) that is not PASS, R5 a VERIFY PASS sha that does not resolve, is not an ancestor of the head, or a file outside `.engineering/work/<slug>/` changed after it. Other branches are skipped; an eng branch without a run log fails.
+- Builder no longer counts retries: `roles/builder.md` says to fix `check.sh` failures in the same attempt, never call `round.sh`, read the brief's `Unit:`/`Rounds:` lines and stop with BLOCKED on REPLAN or ESCALATE. `roles/lead.md`, `stages/build.md`, `stages/verify.md`, `AGENTS.md`, the project AGENTS template, `templates/brief.md`, SKILL.md and ARCHITECTURE/GUARD docs now describe the per-unit flow and the three locks (brief gate, CI proof, guard blocks).
+- Tests: `test-rounds.sh`, `test-runlog.sh`, new `test-ci-rounds.sh` (in `run-all.sh`), plus prose pins in `test-roles.sh`/`test-prose.sh`; `test-tokens.sh` briefs now pass `--unit`.
+
+What the human must do
+- Install the workflow step: new projects get it from onboarding; a project onboarded earlier keeps its `.github/workflows/eng-checks.yml`, so add the "Fix-round proof" step from `templates/ci/eng-checks.yml` by hand and get `ci-rounds.sh` into `.engineering/` (re-onboard, or copy `scripts/ci-rounds.sh`). Keep `eng-checks` a required check.
+- Run logs must be committed on `eng/<slug>`; the Lead logs a Verifier PASS for every unit that ever had ISSUES, at the final code SHA; after it only `.engineering/work/<slug>/` files may change.
+- A human `round.sh --reset` restarts n at 1 and trips R2: fix the run log by hand.
+
+Not covered: the guard is a text check (see `docs/GUARD.md` known holes); `ci-rounds.sh` proves the log is consistent, not that the Verifier ran the checks.
+
 ## 0.7.1 (14 Dec 2026)
 
 P0 hardening from the 0.7.0 review
