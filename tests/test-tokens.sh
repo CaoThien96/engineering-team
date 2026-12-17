@@ -53,11 +53,12 @@ t "resume names the stage file" sh -c "$L resume cart | grep -q 'Stage file: .cu
 $L add cart VERIFY ISSUES >/dev/null
 t "after VERIFY ISSUES the stage is verify" grep -q 'stages/verify.md' "$Y"
 
-# brief cap and the verify package
-t "short brief accepted" $L brief cart --node BUILD --from eng-lead --to eng-builder --input "plan.md" --done "check.sh PASS"
+# brief cap and the verify package (a BUILD brief after VERIFY ISSUES needs the round counted first)
+.engineering/round.sh cart >/dev/null
+t "short brief accepted" $L brief cart --node BUILD --unit main --from eng-lead --to eng-builder --input "plan.md" --done "check.sh PASS"
 long=$(head -c 1500 /dev/zero | tr '\0' x)
 nb=$(find .engineering/work/cart/briefs -name '*.md' | wc -l)
-nt "brief over max_brief_chars refused" $L brief cart --node BUILD --from eng-lead --to eng-builder --input "plan.md" --done "ok" --note "$long"
+nt "brief over max_brief_chars refused" $L brief cart --node BUILD --unit main --from eng-lead --to eng-builder --input "plan.md" --done "ok" --note "$long"
 t "refused brief left no file" test "$(find .engineering/work/cart/briefs -name '*.md' | wc -l)" -eq "$nb"
 t "refused brief was not logged" bash -c "[ \$(grep -c \$'\tBRIEF\t' .engineering/work/cart/run.log) -eq $nb ]"
 git update-ref refs/remotes/origin/main main

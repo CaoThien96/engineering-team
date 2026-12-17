@@ -18,7 +18,14 @@ Round hardening, part 1 of 4 (`round.sh` only; later parts are not done yet)
 - Per-task total cap: `caps.max_total_fix_rounds` in `project.yaml` (default 4), summed over all units of the slug. The fix that would exceed it exits 3 (ESCALATE).
 - Every exit 0 appends a `ROUND` run-log line with `unit=<id> n=<n>` in the note; `ROUND` added to the `runlog.sh` node list. REPLAN start/done and ESCALATE log lines now carry the unit.
 - Exit codes unchanged: 0 fix, 4 REPLAN, 3 ESCALATE, 5 plan unchanged, 64 bad usage. `--reset` without `--unit` clears every unit of the slug (human only).
-- Not done yet: runlog.sh unit column and BUILD brief refusal, Builder retry-counting removal, `ci-rounds.sh` CI gate.
+- Not done yet: Builder retry-counting removal, `ci-rounds.sh` CI gate.
+
+Round hardening, part 2 of 4 (`runlog.sh`)
+
+- `run.log` gets a 10th column `unit` after `note` (default `main`); old 9-column logs stay readable (missing unit = main) and are never rewritten. `runlog.sh add ... --unit <id>`; round.sh's ROUND / REPLAN / ESCALATE lines carry the unit. `round.sh --unit main` is the same unit as a call without `--unit`.
+- `runlog.sh add <slug> VERIFY ISSUES --unit <id>` writes the line, then runs `round.sh <slug> --unit <id>` and exits with its code (0 fix, 4 REPLAN, 3 ESCALATE). VERIFY PASS/BLOCKED do not call round.sh. VERIFY ISSUES without `--unit` only logs (unit main) and is not counted; the BUILD brief gate below still treats it as a pending ISSUES of unit main.
+- `runlog.sh brief --node BUILD` requires `--unit <id>` and is refused (non-zero, nothing written, no BRIEF line) while that unit's newest VERIFY is ISSUES with no later ROUND or `REPLAN done` (this covers REPLAN pending and ESCALATE), and when a BUILD brief of that unit has no VERIFY line after it. Briefs record `Unit:` and that unit's `round.sh --status`.
+- `resume` / `state` / next-step show the unit.
 
 ## 0.7.1 (14 Dec 2026)
 
