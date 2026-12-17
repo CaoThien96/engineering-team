@@ -142,7 +142,7 @@ if [ -f "$E/project.yaml" ] && [ $force -eq 0 ]; then log kept ".engineering/pro
 else project_yaml > "$E/project.yaml"; log wrote ".engineering/project.yaml"; fi
 
 # ---- managed scripts and templates (always refreshed) ----
-for s in check round runlog budget scope watch autonomy chat-approve; do cp "$kit/scripts/$s.sh" "$E/"; done
+for s in check round runlog budget scope watch autonomy chat-approve ci-rounds; do cp "$kit/scripts/$s.sh" "$E/"; done
 cp "$kit/hooks/guard-shell.sh" "$kit/hooks/guard.py" "$kit/hooks/guard-legacy.sh" "$E/hooks/"
 cp "$kit/evals/run.sh" "$E/evals/run.sh"
 cp "$kit"/templates/*.md "$kit/templates/decisions.tsv" "$kit/templates/autonomy.yaml" "$E/templates/"
@@ -158,7 +158,7 @@ fi
 for f in bands.yaml runbook.md; do [ -f "$E/maintain/$f" ] || cp "$kit/templates/maintain/$f" "$E/maintain/$f"; done
 touch "$E/work/.gitkeep"
 printf 'state/\nevidence/\nevals/results/\n' > "$E/.gitignore"
-log wrote ".engineering/{check,round,runlog,budget,scope,watch,autonomy,chat-approve}.sh, hooks/, templates/, evals/, maintain/"
+log wrote ".engineering/{check,round,runlog,budget,scope,watch,autonomy,chat-approve,ci-rounds}.sh, hooks/, templates/, evals/, maintain/"
 
 # ---- roles (subagents) ----
 "$kit/scripts/gen-agents.sh" cursor "$repo/.cursor/agents"

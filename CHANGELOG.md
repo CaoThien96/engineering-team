@@ -34,6 +34,13 @@ Round hardening, part 2b (closing two bypasses found in part 2)
 - The guard denies agent commands that mention `ENG_ROUND_SH` or run `runlog.sh add <slug> ROUND|REPLAN|ESCALATE`.
 - `resume`/`state`/next-step treat `ROUND` lines as bookkeeping (like BRIEF): after an ISSUES the next step is "BUILD again for unit X (round.sh already counted it)"; the state `round:` value is read from the unit's counter.
 
+Round hardening, part 3 (CI proof)
+
+- New `scripts/ci-rounds.sh` (copied to `.engineering/` by `onboard-project.sh`, guard-protected like the other managed scripts) and a "Fix-round proof" step in `templates/ci/eng-checks.yml` after the project checks, with `ENG_BASE`, `ENG_BRANCH` and `ENG_HEAD` (the real PR head: a pull_request checkout is a merge commit). Existing projects keep their installed workflow; add the step by hand or re-onboard an unedited kit workflow.
+- It reads `.engineering/work/<slug>/run.log` of branches named `<branch_prefix><slug>` (other branches: "not an eng branch, skipped", exit 0; an eng branch without a run log fails) and never reads `.engineering/state`. It fails on: R1 a VERIFY ISSUES with no ROUND / REPLAN start / ESCALATE of that unit before the next VERIFY or BUILD; R2 ROUND numbers not 1,2,3.. per unit (restarting after that unit's REPLAN done), more than `max_fix_rounds + max_fix_rounds_after_replan` ROUND lines for a unit or more than `max_total_fix_rounds` in the task; R3 a ROUND with no unanswered ISSUES of its unit before it; R4 the last VERIFY (or any unit's last VERIFY) is not PASS; R5 the last VERIFY PASS sha does not resolve, is not an ancestor of the head, or a file outside `.engineering/work/<slug>/` changed after it.
+- Tests: `tests/test-ci-rounds.sh` (registered in `run-all.sh`) covers every rule, the clean and run-log-only-after-PASS passes, non-eng branch, missing run log, the 9-column log, a real runlog.sh/round.sh flow, the onboarding copy and that `run.log` / `.engineering/work` are not gitignored (only `state/`, `evidence/`, `evals/results/`).
+- Not done: Builder retry-counting removal and the role/stage doc updates (part 4).
+
 ## 0.7.1 (14 Dec 2026)
 
 P0 hardening from the 0.7.0 review

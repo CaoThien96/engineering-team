@@ -59,6 +59,7 @@ PROTECTED_PREFIXES = (
     ".engineering/hooks/",
     ".engineering/check.sh",
     ".engineering/round.sh",
+    ".engineering/ci-rounds.sh",
     ".engineering/runlog.sh",
     ".engineering/scope.sh",
     ".engineering/watch.sh",
@@ -217,7 +218,7 @@ def rel_to_root(root, path, cwd):
     return None
 
 
-MANAGED = re.compile(r"^\.engineering/((check|round|runlog|scope|watch|autonomy|chat-approve)\.sh|hooks/guard(\.py|-shell\.sh|-legacy\.sh)|evals/run\.sh)$")
+MANAGED = re.compile(r"^\.engineering/((check|round|runlog|scope|watch|autonomy|chat-approve|ci-rounds)\.sh|hooks/guard(\.py|-shell\.sh|-legacy\.sh)|evals/run\.sh)$")
 
 
 def trusted_script(path, cwd):
