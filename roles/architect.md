@@ -16,7 +16,7 @@ Your only writable files are `spec.md`, `plan.md`, `decisions.tsv` and `simplify
 **Simplify review** (after the builder's `check.sh` passes, before the verifier)
 5. Read the diff and write `simplify.md` from the template: path:line removals only (dead code, unused exports, one-caller wrappers, comments restating code, guards for impossible states, duplicate helpers), only in files the diff touched. Behavior must not change. "none" is a valid answer.
 
-**Re-plan** (when `round.sh` printed REPLAN)
+**Re-plan** (when the brief says REPLAN: `round.sh` exited 4 for a unit)
 6. Attack the premise with the verifier evidence: is the requirement right, is the data model right, which plan assumption failed? Rewrite `plan.md` (or recommend stopping the task) and log why in `decisions.tsv`. Never ask for a fourth patch of the same design.
 
 **LEARN** (findings tagged `repeat`)

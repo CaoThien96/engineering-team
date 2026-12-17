@@ -32,5 +32,17 @@ t "every prompt under 5000 chars (longest ${blocks#* })" test "${blocks#* }" -lt
 t "agent prompts say six-role" grep -q 'six-role' "$G"
 t "no five-role wording outside the changelog" sh -c "! grep -rniE 'five[- ]role' '$kit' --exclude-dir=.git --exclude=CHANGELOG.md --exclude-dir=tests"
 t "check.sh warns on a long AGENTS.md" grep -q 'max_agents_md_lines' "$kit/scripts/check.sh"
+# fix-round prose (v0.7.2): the Builder never counts, the Lead records ISSUES in one step per unit
+t "builder.md has no line telling the Builder to run round.sh" sh -c "! grep 'round\.sh' '$kit/roles/builder.md' | grep -vi 'never'"
+t "builder.md says fix inside the same attempt" grep -q 'inside the same attempt' "$kit/roles/builder.md"
+t "builder.md says stop with BLOCKED on REPLAN or ESCALATE" grep -q 'REPLAN or ESCALATE, stop and report BLOCKED' "$kit/roles/builder.md"
+t "lead.md records ISSUES with VERIFY ISSUES --unit" grep -q 'VERIFY ISSUES --unit' "$kit/roles/lead.md"
+t "verify stage records ISSUES with VERIFY ISSUES --unit" grep -q 'VERIFY ISSUES --unit' "$kit/skills/eng-orchestrate/stages/verify.md"
+t "lead.md forbids counting by hand and hand-written ROUND lines" grep -q 'by hand to count and never write ROUND' "$kit/roles/lead.md"
+t "lead.md and verify stage name the per-unit PASS rule (R4) and the post-PASS rule (R5)" bash -c "grep -q 'R4' '$kit/roles/lead.md' && grep -q 'R5' '$kit/roles/lead.md' && grep -q 'R4' '$kit/skills/eng-orchestrate/stages/verify.md' && grep -q 'R5' '$kit/skills/eng-orchestrate/stages/verify.md'"
+t "build stage briefs BUILD with --unit and warns about --reset (R2)" bash -c "grep -q 'brief <slug> --node BUILD --unit <u>' '$kit/skills/eng-orchestrate/stages/build.md' && grep -q 'R2' '$kit/skills/eng-orchestrate/stages/build.md' && grep -q 'max_total_fix_rounds' '$kit/skills/eng-orchestrate/stages/build.md'"
+t "no role or stage file uses round.sh <slug> without --unit" sh -c "! grep -rn 'round\.sh <slug>' '$kit/roles' '$kit/skills' | grep -v -- '--unit'"
+t "ARCHITECTURE.md describes the three locks and the hand-added workflow step" bash -c "grep -q 'three locks' '$kit/docs/ARCHITECTURE.md' && grep -q 'Fix-round proof' '$kit/docs/ARCHITECTURE.md' && grep -q 'by hand' '$kit/docs/ARCHITECTURE.md'"
+t "GUARD.md lists the round log line block" grep -q 'ENG_ROUND_SH' "$kit/docs/GUARD.md"
 echo "prose tests: $pass passed, $failn failed"
 [ $failn -eq 0 ]
