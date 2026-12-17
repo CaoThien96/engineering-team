@@ -15,7 +15,7 @@
 #   runlog.sh agents [--since DATE]    per agent: rework rounds, first-pass rate, revert rate; flags who often gets it wrong
 #   runlog.sh catchup [--since TS]     morning summary after unattended runs: what moved, what needs the human
 # INTAKE: eng-ba logs `INTAKE done --from eng-ba --to eng-lead` when intent.md is ready; the skip path logs `INTAKE skipped --from human --to eng-lead --note "<why>"`.
-# NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
+NODE: INTAKE INTENT H1 RESTATE DESIGN H2 BUILD SIMPLIFY VERIFY REPLAN ROUND PR H3 MERGE WATCH INCIDENT REVERT ESCALATE LEARN NOTE BRIEF BUDGET
 # Briefs longer than caps.max_brief_chars (default 2000, about 500 tokens) are refused: pass paths, not text.
 # VERIFY status: PASS | ISSUES | BLOCKED. VERIFY PASS needs --artifact: the runtime evidence report (a file).
 # MERGE status: human | auto.
