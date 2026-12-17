@@ -10,6 +10,17 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 - `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
 - Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
 
+## 0.7.2 (17 Dec 2026)
+
+- Kit hardening: round.sh --unit <id> for per-unit round counting under .engineering/state/<slug>.<unit>.rounds
+- Counter only increments after VERIFY ISSUES, not Builder check.sh failures
+- Added replan_pending, after_replan, and escalated phase handling
+- CI gate: eng-checks.yml reads run.log of PR branch, fails if VERIFY ISSUES has no ROUND after or VERIFY PASS not at last code SHA
+- runlog.sh brief --node BUILD refuses when latest VERIFY line is ISSUES with no ROUND line after
+- runlog.sh add <slug> VERIFY ISSUES --unit <id> calls round.sh, ISSUES and round increment inseparable
+- round.sh: bad slug validation, replan_pending exit 4, after_replan limit max_fix_rounds_after_replan, escalated exit 3
+- Per-task caps from project.yaml: max_fix_rounds=4 (default), max_fix_rounds_after_replan=1 (default), max_replans=1 (default)
+
 ## 0.7.1 (14 Dec 2026)
 
 P0 hardening from the 0.7.0 review
