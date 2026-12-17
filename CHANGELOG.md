@@ -10,6 +10,13 @@ OpenBot is now the primary mode; Grok Bot/Cursor docs archived
 - `gen-agents.sh` gained an `openbot` target (name, description, model_tier, readonly; tested in `test-roles.sh`); unknown targets now exit 64 before writing anything.
 - Live references updated in ARCHITECTURE, GITHUB, GUARD, AUTONOMY, the project template, the BA-stage roles/skills and the onboarding/approval script messages. Tests in `test-prose.sh`/`test-roles.sh` now pin the archive stubs, the archived prompts and the OpenBot-first entry points.
 
+## 0.7.3 (17 Dec 2026)
+
+Part A: append-only run log in CI
+- `scripts/ci-rounds.sh` rule R6: for every commit in `ENG_BASE..head` (merged-in commits included) and every parent of it, if the parent has `.engineering/work/<slug>/run.log` the commit must have it and start with the parent's exact bytes; only appended lines pass. The failure names the commit, the parent and the first changed line. Before, only the final log was read, so deleting a `VERIFY ISSUES` line together with its `ROUND` line in a later commit left a consistent log and a green check.
+- Reads git objects only (no checkout). `ENG_BASE` defaults to origin/main, then main, then master; an unresolvable base fails. The workflow template already uses `fetch-depth: 0`.
+- Known limits: a log edited before the first commit that contains it, an amend, or a rebase before the push cannot be seen; ci-rounds proves the log is consistent, not that the Verifier ran the checks. Existing projects need the updated `ci-rounds.sh` (re-onboard or copy it).
+
 ## 0.7.2 (17 Dec 2026)
 
 Fix-round hardening: skipping the round counter is now refused by scripts, the guard and CI, and only a Verifier ISSUES counts a round.

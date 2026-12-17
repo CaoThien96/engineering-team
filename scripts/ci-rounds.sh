@@ -3,6 +3,7 @@
 # (never .engineering/state, which is gitignored) and fails when a round was skipped or the code moved after the PASS.
 # Usage: .engineering/ci-rounds.sh [--ci]
 # Env:   ENG_BRANCH  the PR branch (default: the checked-out branch); only <branch_prefix><slug> branches are checked
+#        ENG_BASE    the PR base (R6 walks ENG_BASE..head)
 #        ENG_HEAD    the PR head commit (default HEAD; in a pull_request run HEAD is a merge commit, so CI passes the real head)
 # Rules (run.log columns: ts node from to status round sha artifact note unit; unit missing = main):
 #   R1  every VERIFY ISSUES of a unit is followed by a ROUND, REPLAN start or ESCALATE line of that unit before its next VERIFY or BUILD line
@@ -12,6 +13,10 @@
 #   R4  the last VERIFY line of the log is PASS and no unit's last VERIFY line is ISSUES or BLOCKED
 #   R5  X = sha of the last VERIFY PASS: it resolves, is an ancestor of the head, and every file changed from X to the head is
 #       under .engineering/work/<slug>/ (committing the run log moves the head, so the exact head SHA is not required)
+#   R6  append-only history: for every commit C in ENG_BASE..head (merged-in commits included) and EVERY parent P of C, if the run log
+#       exists in P it exists in C and its first lines (all of P's file) are byte-identical; only appended lines are allowed
+#       (reads git objects, no checkout; ENG_BASE defaults to origin/main, then main, then master)
+#       Not detectable: a log edited and committed only once (delete before the first commit), amend or rebase before the push.
 # Exit 0 prints "ci-rounds: ok"; any failed rule exits 1 and prints the rule and the log line.
 set -u
 case "${1:-}" in ""|--ci) ;; *) echo "usage: ci-rounds.sh [--ci]" >&2; exit 64 ;; esac
@@ -80,6 +85,29 @@ else
     echo "ci-rounds: FAIL R5: files changed after the VERIFY PASS at $x; re-verify the new head (only .engineering/work/$slug/ may change after the PASS):" >&2
     printf '%s\n' "$changed" | head -10 | sed 's/^/    /' >&2; fail=1
   fi
+fi
+# R6: the run log only ever grows, commit by commit and parent by parent
+base=${ENG_BASE:-}
+if [ -z "$base" ]; then for b in origin/main main origin/master master; do git rev-parse -q --verify "$b^{commit}" >/dev/null 2>&1 && { base=$b; break; }; done; fi
+if [ -z "$base" ] || ! git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1; then
+  echo "ci-rounds: FAIL R6: cannot resolve the base (${ENG_BASE:-no origin/main, main or master}); check out with fetch-depth 0 and pass ENG_BASE" >&2; fail=1
+else
+  t6=$(mktemp -d); trap 'rm -rf "$t6"' EXIT
+  for c in $(git rev-list "$base..$head" 2>/dev/null); do
+    for p in $(git rev-list --parents -n 1 "$c" | cut -d' ' -f2-); do
+      git cat-file -e "$p:$log" 2>/dev/null || continue
+      if ! git cat-file -e "$c:$log" 2>/dev/null; then
+        echo "ci-rounds: FAIL R6: commit $c deletes $log, which exists in its parent $p (the run log is append-only)" >&2; fail=1; continue
+      fi
+      git show "$p:$log" > "$t6/p"; git show "$c:$log" > "$t6/c"
+      psize=$(wc -c < "$t6/p" | tr -d ' ')
+      if ! cmp -s -n "$psize" "$t6/p" "$t6/c" || [ "$(wc -c < "$t6/c" | tr -d ' ')" -lt "$psize" ]; then
+        line=$(cmp -n "$psize" "$t6/p" "$t6/c" 2>&1 | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p' | head -1)
+        [ -n "$line" ] || line=$(( $(wc -l < "$t6/c" | tr -d ' ') + 1 ))
+        echo "ci-rounds: FAIL R6: commit $c changed the run log of its parent $p; first changed line $line of $log (only appended lines are allowed)" >&2; fail=1
+      fi
+    done
+  done
 fi
 [ $fail -eq 0 ] || exit 1
 echo "ci-rounds: ok ($slug)"

@@ -94,6 +94,31 @@ newrepo; row VERIFY PASS a; seal; git checkout -q -b "pr-merge" ; git checkout -
 git checkout -q eng/demo
 t "ENG_HEAD is used instead of HEAD (a merge checkout would include main's files)" bash -c "git checkout -q -b merged && git merge -q main -m merge && ENG_HEAD=eng/demo ENG_BRANCH=eng/demo $CI --ci | grep -q '^ci-rounds: ok'"
 nt "without ENG_HEAD the merged checkout fails R5 (main-only.txt changed)" bash -c "ENG_BRANCH=eng/demo $CI --ci"
+# R6: the run log is append-only, commit by commit and parent by parent
+newrepo; row BUILD done a; seal; row VERIFY ISSUES a; seal; row ROUND done a "unit=a n=1"; row BUILD done a; seal; row VERIFY PASS a; seal
+passes "R6: an append-only history of several commits passes"
+newrepo; row BUILD done a; row VERIFY ISSUES a; row ROUND done a "unit=a n=1"; row BUILD done a; row VERIFY PASS a; seal
+grep -v -e $'\tVERIFY\t.*ISSUES' -e $'\tROUND\t' "$LOG" > "$tmp/pruned"; cp "$tmp/pruned" "$LOG"; seal
+fails_with "R6: a later commit that deletes an ISSUES + ROUND pair fails" "R6.*changed the run log"
+out=$(ENG_BRANCH=eng/demo $CI 2>&1); t "R6 names the commit, the parent and the first changed line" bash -c "grep -Eq 'commit [0-9a-f]{40} changed the run log of its parent [0-9a-f]{40}; first changed line 4' <<< \"\$0\"" "$out"
+t "the pruned log alone satisfies R1..R5 (only R6 fails)" bash -c "! grep -E 'FAIL R[1-5]' <<< \"\$0\"" "$out"
+newrepo; row BUILD done a; row VERIFY PASS a; seal; sed -i '3s/\tdone\t/\tstart\t/' "$LOG"; seal
+fails_with "R6: a commit that edits a middle line fails" "R6.*first changed line 3"
+newrepo; row BUILD done a; row VERIFY PASS a; seal; cp "$LOG" "$tmp/keep"; git rm -q "$LOG"; git commit -qm "drop log"; cp "$tmp/keep" "$LOG"; seal
+fails_with "R6: a commit that deletes run.log fails even if it is restored later" "R6.*deletes"
+newrepo; row BUILD done a; row VERIFY PASS a; seal; git checkout -q -b side main
+printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\tunit\n' > "$LOG"; row NOTE done a "another history"; git add -A; git commit -qm "side log"
+git checkout -q eng/demo; git merge -q -s ours side -m "merge side" 2>/dev/null
+fails_with "R6: a merge whose second parent carries a different run.log fails" "R6.*changed the run log of its parent"
+newrepo; row BUILD done a; seal; git checkout -q main; echo m > main-only.txt; git add -A; git commit -qm "main moved"; git checkout -q eng/demo
+git merge -q main -m "merge main" 2>/dev/null; echo v2 > src/a.js; git add -A; git commit -qm "code after merge"; X=$(git rev-parse --short=12 HEAD); row VERIFY PASS a; seal
+passes "R6: a merge from main that does not touch run.log passes"
+newrepo; row BUILD done a; row VERIFY ISSUES a; row ROUND done a "unit=a n=1"; row VERIFY PASS a; seal; good=$(git rev-parse HEAD)
+grep -v -e $'\tVERIFY\t.*ISSUES' -e $'\tROUND\t' "$LOG" > "$tmp/pruned"; cp "$tmp/pruned" "$LOG"; seal
+t "ENG_HEAD honored: the head commit is bad, so the default fails R6" bash -c "! ENG_BRANCH=eng/demo $CI --ci"
+t "ENG_HEAD honored: judging the good commit passes (the later commit is outside the range)" bash -c "ENG_BRANCH=eng/demo ENG_HEAD=$good $CI --ci | grep -q '^ci-rounds: ok'"
+t "ENG_BASE is honored: a base after the bad commit leaves nothing to compare" bash -c "ENG_BRANCH=eng/demo ENG_BASE=HEAD $CI --ci | grep -q '^ci-rounds: ok'"
+t "workflow template checks out with fetch-depth 0 (R6 walks the history)" grep -q 'fetch-depth: 0' "$kit/templates/ci/eng-checks.yml"
 # an old 9-column log (no unit column) is read as unit main
 newrepo
 printf '# run-log v1\trun_id=demo-20261217\tproject=demo\nts\tnode\tfrom\tto\tstatus\tround\tsha\tartifact\tnote\n' > "$LOG"
